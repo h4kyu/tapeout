@@ -1,5 +1,11 @@
 # VGA area experiment
 
+The current branch includes the centered rank-over-suit proof of concept
+introduced by commit `6741f5f`. It retains hand names and the credits footer.
+See [the active VGA layout](vga-renderer.md). The measurements below describe
+earlier revisions and scratch prototypes. Physical signoff for the branch
+tip remains open.
+
 This branch is an isolated experiment based on renderer commit `5b52905`.
 The payout sheet is removed, as authorized. Card artwork, pips, rotations,
 HOLD persistence, hand names, colors, footer layout, game state transitions,

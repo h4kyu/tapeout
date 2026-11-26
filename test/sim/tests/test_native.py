@@ -59,11 +59,39 @@ def test_production_debounce_and_large_advance():
         sim = PokerSim.native(debounce_cycles=500000)
         try:
             await sim.reset()
-            await sim.press_deal_draw('short')
+            debounce = sim.debounce_cycles
+
+            # A press one clock short stays rejected after it passes through
+            # the synchronizer. A full press produces exactly one action.
+            sim.set_deal_level(True)
+            await sim.advance(debounce - 1)
+            sim.set_deal_level(False)
+            await sim.advance(3)
+            assert sim.accepted_presses == 0 and sim.snapshot().state == 0
+
+            sim.set_deal_level(True)
+            await sim.advance(debounce + 2)
             assert sim.accepted_presses == 0
+            await sim.advance(1)
+            assert sim.accepted_presses == 1 and sim.snapshot().state == 1
+            dealt = await sim.wait_for_state(2)
+            assert dealt.balance == 95
+            await sim.set_holds(1, 2, 3, 4, 5)
+
+            # A release one clock short cannot rearm the button.
+            sim.set_deal_level(False)
+            await sim.advance(debounce - 1)
+            sim.set_deal_level(True)
+            await sim.advance(debounce + 3)
+            assert sim.accepted_presses == 1 and sim.snapshot().state == 2
+
+            sim.set_deal_level(False)
+            await sim.advance(debounce + 2)
             await sim.press_deal_draw()
-            await sim.wait_for_state(2)
-            assert sim.accepted_presses == 1 and sim.cycles > 1_000_000
+            result = await sim.wait_for_state(5)
+            assert sim.accepted_presses == 2
+            assert result.cards == dealt.cards and result.holds == 31
+            assert result.balance == 95 + result.payout
         finally:
             sim.close()
     asyncio.run(play())

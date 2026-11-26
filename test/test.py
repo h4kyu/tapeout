@@ -15,6 +15,11 @@ from test_status import credits_bet_readout
 from test_hand_message import hand_message_requests
 from test_win import win_banner_requests
 from test_cards import card_faces_and_indices
+from test_gameplay import (
+    bankruptcy_and_restart_from_pins,
+    reset_interrupts_each_round_stage,
+    seed_and_hold_coverage,
+)
 from test_core import (
     basic_deal_draw_round,
     displayed_payout_from_final_category,
@@ -31,7 +36,7 @@ from test_core import (
 
 @cocotb.test()
 async def test_project(dut):
-    """Check defined outputs and VGA pin packing with either stub or renderer."""
+    """Check defined outputs and VGA pin packing across reset."""
     def check_outputs():
         assert dut.uo_out.value.is_resolvable
         assert int(dut.uio_out.value) == 0
@@ -62,7 +67,7 @@ async def test_project(dut):
 
 @cocotb.test()
 async def integrated_rounds(dut):
-    """Drive only external controls; inspect RTL game state before VGA exists."""
+    """Drive only external controls; inspect the resulting RTL game state."""
     if int(dut.GATE_LEVEL.value):
         dut._log.info("RTL state inspection is unavailable in flattened gate-level netlists")
         return
