@@ -46,7 +46,7 @@ with metrics_path.open() as stream:
 checks = ("timing__setup_vio__count", "timing__hold_vio__count",
           "design__max_slew_violation__count", "design__max_cap_violation__count",
           "design__max_fanout_violation__count", "route__antenna_violation__count",
-          "route__drc_errors", "design__power_grid_violation__count", "magic__drc_error__count", "design__lvs_error__count")
+          "route__drc_errors", "magic__drc_error__count", "design__lvs_error__count")
 config = json.loads(Path("signoff-backup/src/config.json").read_text())
 corner_checks = ("timing__setup_vio__count", "timing__hold_vio__count",
                  "design__max_slew_violation__count", "design__max_cap_violation__count",
@@ -55,6 +55,12 @@ checks += tuple(f"{key}__corner:{corner}" for corner in config["STA_CORNERS"] fo
 failures = {key: metrics.get(key) for key in checks if float(metrics.get(key, "nan")) != 0}
 if failures:
     raise SystemExit(f"Signoff metrics must be present and zero: {failures}")
+# At this stage LibreLane checks the routed power grid in IRDropReport.
+# The earlier floorplanning power-grid counter is not recomputed here.
+(power_log,) = Path("runs/wokwi").glob("*-openroad-irdropreport/*.log")
+for rail in ("VPWR", "VGND"):
+    if f"All shapes on net {rail} are connected" not in power_log.read_text():
+        raise SystemExit(f"Missing routed power connectivity result for {rail}")
 print("Routed checkpoint passed electrical and layout checks.")
 PY
 

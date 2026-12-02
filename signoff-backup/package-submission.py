@@ -28,7 +28,8 @@ copyfile(final / "metrics.csv", stats / "metrics.csv")
 (report,) = Path("runs/signoff-synthesis").glob("*-yosys-synthesis/reports/stat.rpt")
 copyfile(report, stats / "synthesis-stats.txt")
 
-pdk_dir = Path(os.environ["PDK_ROOT"]) / "gf180mcuD"
+resolved = json.loads((run / "resolved.json").read_text())
+pdk_dir = Path(resolved["PDK_ROOT"]) / resolved["PDK"]
 pdk_source, pdk_version = (pdk_dir / "SOURCES").read_text().split()
 if pdk_version != "792ef67037d74c8c51811eab3ce23cf793491296":
     raise SystemExit(f"Unexpected GF180MCU PDK version: {pdk_version}")
