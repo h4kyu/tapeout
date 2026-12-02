@@ -30,7 +30,27 @@ module debounce #(
     end
     localparam [COUNTER_WIDTH-1:0] INITIAL_COUNT = USE_LFSR ? 0 : COUNT_END;
     localparam [COUNTER_WIDTH-1:0] TERMINAL_COUNT = USE_LFSR ? 19'h4d962 : 0;
-    always @(posedge clk or negedge rst_n) begin
+    if (USE_LFSR) begin
+        reg running, accept;
+        wire clear = !rst_n || !running;
+        always @(negedge clk or negedge rst_n) begin
+            if (!rst_n) begin running<=0; accept<=0; end
+            else begin
+                running <= (button_in_sync2 != button_out) && counter != TERMINAL_COUNT;
+                accept <= (button_in_sync2 != button_out) && counter == TERMINAL_COUNT;
+            end
+        end
+        always @(posedge clk or posedge clear) begin
+            if(clear) counter<=0; else counter<=next_count;
+        end
+        always @(posedge clk or negedge rst_n) begin
+            if(!rst_n) begin button_in_sync1<=0;button_in_sync2<=0;button_out<=0;end
+            else begin
+                button_in_sync1<=button_in;button_in_sync2<=button_in_sync1;
+                if(accept) button_out<=button_in_sync2;
+            end
+        end
+    end else     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             counter         <= INITIAL_COUNT;
             button_out      <= 1'b0;

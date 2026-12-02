@@ -58,12 +58,13 @@ module tt_um_h4kyu_video_poker #(
   // production press, so the 17-clock credit display update never overlaps.
   localparam SPACED_CREDITS = DEBOUNCE_CYCLES >= 2048;
   wire [19:0] credit_digits;
+  wire [3:0] screen_category;
   poker_core #(.SPACED_CREDITS(SPACED_CREDITS)) game (
     .clk(clk), .rst_n(rst_n),
     .deal_draw_pulse(deal_draw_pulse), .hold_mask(hold_mask),
     .candidate(candidate), .prng_ready(prng_ready),
     .dealer_ready(), .dealt_mask(),
-    .cards(cards), .held_cards(held_cards), .state(state),
+    .screen_category(screen_category), .cards(cards), .held_cards(held_cards), .state(state),
     .credit_digits(credit_digits), .balance(balance), .hand_category(hand_category), .result_category(result_category),
     .result_payout(result_payout), .can_deal()
   );
@@ -88,7 +89,7 @@ module tt_um_h4kyu_video_poker #(
     .balance        (balance),
     .held_cards     (held_cards),
     .state          (state),
-    .hand_category  (completed_category),
+    .hand_category  (screen_category),
     .result_category(result_category),
     .result_payout  (result_payout),
     .clk            (clk),
