@@ -221,7 +221,12 @@ def test_terminal_keeps_clocking_between_manual_level_changes():
                 await asyncio.wait_for(asyncio.gather(
                     run_terminal(sim, keyboard, io.StringIO()), controls()), timeout=3)
             assert sim.cycles >= 16000 and sim.holds == 1
-            assert termios.tcgetattr(slave) == previous
+            restored = termios.tcgetattr(slave)
+            # The kernel can set PENDIN when returning to canonical mode.
+            pending_input = getattr(termios, "PENDIN", 0)
+            restored[3] &= ~pending_input
+            previous[3] &= ~pending_input
+            assert restored == previous
         finally:
             os.close(master)
             os.close(slave)

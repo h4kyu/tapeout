@@ -5,7 +5,7 @@
 SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
-SRC_DIR = $(PWD)/../src
+SRC_DIR = $(CURDIR)/../src
 PROJECT_SOURCES = project.v debounce.v poker_inputs.v prng.v poker_dealer.v poker_evaluator.v poker_core.v vga.v font_rom.v payout_table.v hold_labels.v credits_bet.v payout_characters.v hand_message.v card_faces.v
 UNIT_TEST_SOURCES = debounce.v poker_inputs.v prng.v poker_dealer.v poker_evaluator.v poker_core.v font_rom.v hold_labels.v credits_bet.v payout_characters.v hand_message.v card_faces.v
 
@@ -28,7 +28,7 @@ VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilo
 VERILOG_SOURCES += $(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0/verilog/gf180mcu_fd_sc_mcu7t5v0.v
 
 # this gets copied in by the GDS action workflow
-VERILOG_SOURCES += $(PWD)/gate_level_netlist.v
+VERILOG_SOURCES += $(CURDIR)/gate_level_netlist.v
 
 endif
 
@@ -39,7 +39,7 @@ VERILOG_SOURCES += $(addprefix $(SRC_DIR)/,$(UNIT_TEST_SOURCES))
 COMPILE_ARGS 		+= -I$(SRC_DIR)
 
 # Include the testbench sources:
-VERILOG_SOURCES += $(PWD)/tb.v
+VERILOG_SOURCES += $(CURDIR)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
@@ -60,6 +60,11 @@ capture-vga:
 	VGA_HEADLESS=1 $(MAKE) play-vga
 
 test-sim:
+	@mkdir -p sim_build
+	iverilog -g2012 -s tb_credits_exhaustive -o sim_build/bcd-exhaustive $(SRC_DIR)/credits_bet.v $(SRC_DIR)/poker_dealer.v tb_credits_exhaustive.v
+	vvp sim_build/bcd-exhaustive
+	iverilog -g2012 -s tb_wallet -o sim_build/wallet $(SRC_DIR)/poker_core.v $(SRC_DIR)/poker_dealer.v tb_wallet.v
+	vvp sim_build/wallet
 	python3 -m pytest -q sim/tests/test_vga_tools.py sim/tests/test_native.py
 	$(MAKE) sim COCOTB_TEST_MODULES=sim.tests.test_native_equivalence,sim.tests.test_terminal COCOTB_TEST_FILTER= COCOTB_TESTCASE= COCOTB_PLUSARGS="$(COCOTB_PLUSARGS) +NO_WAVES"
 	@! grep '<failure' results.xml

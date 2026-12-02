@@ -13,10 +13,40 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Build GDS
-        uses: TinyTapeout/tt-gds-action@ttgf26a
+      - name: Re-run signoff from the routed 1×1 checkpoint
+        shell: bash
+        run: |
+          docker run --rm \
+            --env GITHUB_SERVER_URL --env GITHUB_REPOSITORY --env GITHUB_SHA --env GITHUB_RUN_ID \
+            --env PDK_ROOT=/repo/runs/pdk \
+            --volume "$PWD:/repo" --workdir /repo \
+            --entrypoint bash \
+            ghcr.io/librelane/librelane:3.1.0.dev6@sha256:e9e6d52f91711d129848428fa22017470918a4afb63c18071ae445f11388bc96 \
+            signoff-backup/run-signoff.sh
+
+      - name: Publish signoff logs
+        if: always()
+        uses: actions/upload-artifact@v7
         with:
-          pdk: gf180mcuD
+          name: GDS_logs
+          path: runs/wokwi/
+
+      - name: Publish Tiny Tapeout submission
+        uses: actions/upload-artifact@v7
+        with:
+          name: tt_submission
+          path: |
+            src/*
+            docs/*
+            tt_submission/*
+            info.yaml
+            LICENSE
+
+      - name: Publish GDS preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: gds_render
+          path: gds_render.png
 
   precheck:
     needs: gds

@@ -1,6 +1,7 @@
 `default_nettype none
 
-module vga (
+module vga #(parameter EXTERNAL_DIGITS=0) (
+    input wire [19:0] credit_digits,
     input  wire [29:0] cards,
     input  wire [15:0] balance,
     input  wire [4:0]  held_cards,
@@ -20,26 +21,19 @@ module vga (
     reg [9:0] x;
     reg [9:0] y;
 
-    assign hsync = !((x >= 10'd656) && (x < 10'd752));
-    assign vsync = !((y >= 10'd490) && (y < 10'd492));
+    wire h_raw = !((x >= 10'd656) && (x < 10'd752));
+    wire v_raw = !((y >= 10'd490) && (y < 10'd492));
 
     wire visible = (x < 10'd640) && (y < 10'd480);
 
+    wire end_line=x==799;
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            x <= 10'd0;
-            y <= 10'd0;
-        end else begin
-            if (x == 799) begin
-                x <= 0;
-                if (y == 524)
-                    y <= 0;
-                else
-                    y <= y + 1;
-            end else begin
-                x <= x + 1;
-            end
-        end
+        if(!rst_n) x<=0; else x<=end_line ? 0 : x+1'b1;
+    end
+    wire line_clock;
+    clock_gate line_gate(.clk(clk),.enable(end_line),.gated_clk(line_clock));
+    always @(posedge line_clock or negedge rst_n) begin
+        if(!rst_n) y<=0; else y<=y==524 ? 0 : y+1'b1;
     end
 
     wire card_active;
@@ -53,25 +47,6 @@ module vga (
         .x(x), .y(y), .cards(cards), .active(card_active),
         .text_active(card_text_active), .character(card_character),
         .glyph_x(card_glyph_x), .glyph_y(card_glyph_y), .red_suit(card_red)
-    );
-
-    wire payout_active;
-    wire [1:0] payout_red;
-    wire [1:0] payout_green;
-    wire [1:0] payout_blue;
-    wire payout_text_active;
-    wire payout_numbers;
-    wire [3:0] payout_text_row;
-    wire [3:0] payout_text_column;
-    wire [3:0] payout_glyph_x;
-    wire [3:0] payout_glyph_y;
-
-    payout_table payout_sheet (
-        .x(x), .y(y), .active(payout_active),
-        .red(payout_red), .green(payout_green), .blue(payout_blue),
-        .text_active(payout_text_active), .numbers(payout_numbers),
-        .text_row(payout_text_row), .text_column(payout_text_column),
-        .glyph_x(payout_glyph_x), .glyph_y(payout_glyph_y)
     );
 
     wire hold_text_active;
@@ -90,7 +65,8 @@ module vga (
     wire [4:0] footer_pixel_x;
     wire [4:0] footer_pixel_y;
 
-    credits_bet footer (
+    credits_bet #(.MULTIPLE_OF_FIVE(1), .EXTERNAL_DIGITS(EXTERNAL_DIGITS)) footer (
+        .credit_digits(credit_digits),
         .clk(clk), .rst_n(rst_n), .x(x), .y(y), .balance(balance),
         .state(state), .payout(result_payout),
         .text_active(footer_text_active), .character(footer_character),
@@ -104,23 +80,184 @@ module vga (
     wire [4:0] hand_pixel_x;
     wire [4:0] hand_pixel_y;
 
-    hand_message current_hand (
-        .x(x), .y(y), .state(state), .hand_category(hand_category),
-        .result_category(result_category), .text_active(hand_text_active),
-        .yellow(hand_yellow), .text_row(hand_text_row),
-        .text_column(hand_text_column), .glyph_x(), .glyph_y(), .pixel_x(hand_pixel_x), .pixel_y(hand_pixel_y)
-    );
-
-    // Share the same character table for payout labels/values and hand names.
+    wire [3:0] live_category = state == 5 ? result_category : hand_category;
+    wire odd_name = live_category == 1 || live_category == 3 || live_category == 5 || live_category == 9;
+    wire [3:0] name_px={x[3] ^ odd_name,x[2:0]};
+    assign hand_pixel_x={1'b0,name_px};
+    assign hand_pixel_y={1'b0,~y[3],y[2:0]};
+    assign hand_yellow=state==4 || state==5;
+    assign hand_text_active=live_category>=1 && live_category<=9 && (state==2 || state==4 || state==5) && y>=216 && y<228 && x>=192 && x<448 && name_px<12;
     wire [5:0] table_character;
-    payout_characters table_words (
-        .numbers(hand_text_active ? 1'b0 : payout_numbers),
-        .text_row(hand_text_active ? hand_text_row : payout_text_row),
-        .column(hand_text_active ? hand_text_column : payout_text_column),
-        .character(table_character)
-    );
-
-
+    wire [3:0] name_slot=x[7:4] - {3'b0,(odd_name && !x[3])};
+    wire name_wire0=live_category[2] ? 1'b1 : 1'b0;
+    wire name_wire1=live_category[1] ? name_wire0 : 1'b1;
+    wire name_wire2=live_category[2] ? 1'b0 : 1'b1;
+    wire name_wire3=live_category[0] ? name_wire2 : name_wire1;
+    wire name_wire4=live_category[1] ? name_wire0 : name_wire2;
+    wire name_wire5=live_category[1] ? 1'b1 : 1'b0;
+    wire name_wire6=live_category[0] ? name_wire5 : name_wire4;
+    wire name_wire7=name_slot[3] ? name_wire6 : name_wire3;
+    wire name_wire8=live_category[1] ? 1'b0 : name_wire0;
+    wire name_wire9=name_slot[3] ? 1'b0 : name_wire8;
+    wire name_wire10=name_slot[2] ? name_wire9 : name_wire7;
+    wire name_wire11=live_category[3] ? 1'b0 : 1'b1;
+    wire name_wire12=live_category[2] ? 1'b0 : name_wire11;
+    wire name_wire13=live_category[1] ? 1'b1 : name_wire12;
+    wire name_wire14=live_category[0] ? name_wire13 : name_wire2;
+    wire name_wire15=name_slot[3] ? 1'b0 : name_wire14;
+    wire name_wire16=live_category[1] ? 1'b0 : name_wire2;
+    wire name_wire17=live_category[0] ? name_wire16 : name_wire5;
+    wire name_wire18=live_category[1] ? name_wire0 : name_wire12;
+    wire name_wire19=live_category[0] ? name_wire18 : 1'b0;
+    wire name_wire20=name_slot[3] ? name_wire19 : name_wire17;
+    wire name_wire21=name_slot[2] ? name_wire20 : name_wire15;
+    wire name_wire22=name_slot[1] ? name_wire21 : name_wire10;
+    wire name_wire23=live_category[3] ? 1'b1 : 1'b0;
+    wire name_wire24=live_category[2] ? 1'b0 : name_wire23;
+    wire name_wire25=live_category[1] ? 1'b0 : name_wire24;
+    wire name_wire26=live_category[0] ? name_wire25 : name_wire2;
+    wire name_wire27=live_category[1] ? 1'b0 : name_wire12;
+    wire name_wire28=live_category[0] ? name_wire27 : name_wire16;
+    wire name_wire29=name_slot[3] ? name_wire28 : name_wire26;
+    wire name_wire30=live_category[1] ? 1'b1 : name_wire0;
+    wire name_wire31=live_category[0] ? name_wire5 : name_wire30;
+    wire name_wire32=name_slot[3] ? name_wire28 : name_wire31;
+    wire name_wire33=name_slot[2] ? name_wire32 : name_wire29;
+    wire name_wire34=live_category[1] ? name_wire0 : 1'b0;
+    wire name_wire35=live_category[1] ? 1'b1 : name_wire24;
+    wire name_wire36=live_category[0] ? name_wire35 : name_wire34;
+    wire name_wire37=live_category[1] ? 1'b1 : name_wire2;
+    wire name_wire38=live_category[0] ? name_wire37 : 1'b0;
+    wire name_wire39=name_slot[3] ? name_wire38 : name_wire36;
+    wire name_wire40=name_slot[2] ? name_wire39 : name_wire9;
+    wire name_wire41=name_slot[1] ? name_wire40 : name_wire33;
+    wire name_wire42=name_slot[0] ? name_wire41 : name_wire22;
+    assign table_character[0]=name_wire42;
+    wire name_wire43=live_category[1] ? name_wire2 : name_wire24;
+    wire name_wire44=live_category[0] ? name_wire43 : name_wire37;
+    wire name_wire45=live_category[0] ? name_wire37 : name_wire4;
+    wire name_wire46=name_slot[3] ? name_wire45 : name_wire44;
+    wire name_wire47=live_category[0] ? 1'b0 : 1'b1;
+    wire name_wire48=live_category[1] ? name_wire2 : 1'b0;
+    wire name_wire49=live_category[0] ? name_wire48 : 1'b0;
+    wire name_wire50=name_slot[3] ? name_wire49 : name_wire47;
+    wire name_wire51=name_slot[2] ? name_wire50 : name_wire46;
+    wire name_wire52=live_category[2] ? 1'b1 : name_wire23;
+    wire name_wire53=live_category[1] ? 1'b0 : name_wire52;
+    wire name_wire54=live_category[0] ? name_wire53 : name_wire34;
+    wire name_wire55=live_category[0] ? name_wire5 : name_wire16;
+    wire name_wire56=name_slot[3] ? name_wire55 : name_wire54;
+    wire name_wire57=live_category[0] ? name_wire16 : name_wire30;
+    wire name_wire58=live_category[0] ? 1'b0 : name_wire16;
+    wire name_wire59=name_slot[3] ? name_wire58 : name_wire57;
+    wire name_wire60=name_slot[2] ? name_wire59 : name_wire56;
+    wire name_wire61=name_slot[1] ? name_wire60 : name_wire51;
+    wire name_wire62=live_category[0] ? name_wire25 : name_wire1;
+    wire name_wire63=live_category[0] ? name_wire27 : 1'b0;
+    wire name_wire64=name_slot[3] ? name_wire63 : name_wire62;
+    wire name_wire65=live_category[1] ? 1'b1 : name_wire52;
+    wire name_wire66=live_category[0] ? name_wire65 : name_wire48;
+    wire name_wire67=live_category[1] ? name_wire2 : name_wire12;
+    wire name_wire68=live_category[0] ? name_wire67 : 1'b0;
+    wire name_wire69=name_slot[3] ? name_wire68 : name_wire66;
+    wire name_wire70=name_slot[2] ? name_wire69 : name_wire64;
+    wire name_wire71=live_category[1] ? 1'b0 : 1'b1;
+    wire name_wire72=live_category[0] ? name_wire8 : name_wire71;
+    wire name_wire73=name_slot[3] ? 1'b0 : name_wire72;
+    wire name_wire74=live_category[0] ? name_wire27 : name_wire71;
+    wire name_wire75=live_category[0] ? name_wire5 : 1'b0;
+    wire name_wire76=name_slot[3] ? name_wire75 : name_wire74;
+    wire name_wire77=name_slot[2] ? name_wire76 : name_wire73;
+    wire name_wire78=name_slot[1] ? name_wire77 : name_wire70;
+    wire name_wire79=name_slot[0] ? name_wire78 : name_wire61;
+    assign table_character[1]=name_wire79;
+    wire name_wire80=live_category[0] ? name_wire13 : name_wire30;
+    wire name_wire81=live_category[0] ? name_wire27 : name_wire4;
+    wire name_wire82=name_slot[3] ? name_wire81 : name_wire80;
+    wire name_wire83=live_category[0] ? name_wire8 : name_wire16;
+    wire name_wire84=name_slot[3] ? name_wire68 : name_wire83;
+    wire name_wire85=name_slot[2] ? name_wire84 : name_wire82;
+    wire name_wire86=live_category[0] ? name_wire53 : name_wire0;
+    wire name_wire87=live_category[0] ? name_wire13 : 1'b0;
+    wire name_wire88=name_slot[3] ? name_wire87 : name_wire86;
+    wire name_wire89=live_category[0] ? name_wire16 : name_wire34;
+    wire name_wire90=live_category[0] ? name_wire2 : name_wire16;
+    wire name_wire91=name_slot[3] ? name_wire90 : name_wire89;
+    wire name_wire92=name_slot[2] ? name_wire91 : name_wire88;
+    wire name_wire93=name_slot[1] ? name_wire92 : name_wire85;
+    wire name_wire94=live_category[0] ? 1'b0 : name_wire0;
+    wire name_wire95=name_slot[3] ? name_wire28 : name_wire94;
+    wire name_wire96=live_category[0] ? name_wire16 : 1'b0;
+    wire name_wire97=name_slot[3] ? name_wire58 : name_wire96;
+    wire name_wire98=name_slot[2] ? name_wire97 : name_wire95;
+    wire name_wire99=live_category[2] ? 1'b1 : name_wire11;
+    wire name_wire100=live_category[1] ? 1'b0 : name_wire99;
+    wire name_wire101=live_category[0] ? name_wire100 : 1'b0;
+    wire name_wire102=name_slot[3] ? 1'b0 : name_wire101;
+    wire name_wire103=live_category[0] ? name_wire37 : 1'b1;
+    wire name_wire104=live_category[0] ? name_wire13 : name_wire16;
+    wire name_wire105=name_slot[3] ? name_wire104 : name_wire103;
+    wire name_wire106=name_slot[2] ? name_wire105 : name_wire102;
+    wire name_wire107=name_slot[1] ? name_wire106 : name_wire98;
+    wire name_wire108=name_slot[0] ? name_wire107 : name_wire93;
+    assign table_character[2]=name_wire108;
+    wire name_wire109=live_category[0] ? name_wire13 : 1'b1;
+    wire name_wire110=name_slot[3] ? name_wire81 : name_wire109;
+    wire name_wire111=live_category[0] ? name_wire8 : name_wire2;
+    wire name_wire112=name_slot[3] ? name_wire49 : name_wire111;
+    wire name_wire113=name_slot[2] ? name_wire112 : name_wire110;
+    wire name_wire114=live_category[1] ? name_wire2 : name_wire0;
+    wire name_wire115=live_category[0] ? name_wire13 : name_wire114;
+    wire name_wire116=name_slot[3] ? name_wire87 : name_wire115;
+    wire name_wire117=live_category[0] ? name_wire37 : name_wire16;
+    wire name_wire118=name_slot[3] ? name_wire117 : name_wire89;
+    wire name_wire119=name_slot[2] ? name_wire118 : name_wire116;
+    wire name_wire120=name_slot[1] ? name_wire119 : name_wire113;
+    wire name_wire121=live_category[0] ? name_wire25 : name_wire8;
+    wire name_wire122=name_slot[3] ? name_wire104 : name_wire121;
+    wire name_wire123=live_category[0] ? name_wire13 : name_wire5;
+    wire name_wire124=name_slot[3] ? name_wire28 : name_wire123;
+    wire name_wire125=name_slot[2] ? name_wire124 : name_wire122;
+    wire name_wire126=live_category[0] ? name_wire100 : name_wire8;
+    wire name_wire127=name_slot[3] ? 1'b0 : name_wire126;
+    wire name_wire128=live_category[0] ? name_wire35 : name_wire16;
+    wire name_wire129=name_slot[3] ? name_wire128 : name_wire57;
+    wire name_wire130=name_slot[2] ? name_wire129 : name_wire127;
+    wire name_wire131=name_slot[1] ? name_wire130 : name_wire125;
+    wire name_wire132=name_slot[0] ? name_wire131 : name_wire120;
+    assign table_character[3]=name_wire132;
+    wire name_wire133=live_category[0] ? name_wire18 : name_wire30;
+    wire name_wire134=name_slot[3] ? name_wire117 : name_wire133;
+    wire name_wire135=live_category[0] ? name_wire53 : 1'b1;
+    wire name_wire136=name_slot[3] ? name_wire68 : name_wire135;
+    wire name_wire137=name_slot[2] ? name_wire136 : name_wire134;
+    wire name_wire138=name_slot[3] ? name_wire28 : 1'b1;
+    wire name_wire139=live_category[0] ? name_wire25 : 1'b1;
+    wire name_wire140=name_slot[3] ? name_wire128 : name_wire139;
+    wire name_wire141=name_slot[2] ? name_wire140 : name_wire138;
+    wire name_wire142=name_slot[1] ? name_wire141 : name_wire137;
+    wire name_wire143=live_category[0] ? name_wire8 : name_wire1;
+    wire name_wire144=name_slot[3] ? name_wire55 : name_wire143;
+    wire name_wire145=name_slot[3] ? name_wire55 : name_wire86;
+    wire name_wire146=name_slot[2] ? name_wire145 : name_wire144;
+    wire name_wire147=live_category[1] ? 1'b1 : name_wire99;
+    wire name_wire148=live_category[0] ? name_wire147 : name_wire16;
+    wire name_wire149=name_slot[3] ? 1'b0 : name_wire148;
+    wire name_wire150=name_slot[3] ? name_wire4 : name_wire103;
+    wire name_wire151=name_slot[2] ? name_wire150 : name_wire149;
+    wire name_wire152=name_slot[1] ? name_wire151 : name_wire146;
+    wire name_wire153=name_slot[0] ? name_wire152 : name_wire142;
+    assign table_character[4]=name_wire153;
+    wire name_wire154=live_category[0] ? name_wire25 : 1'b0;
+    wire name_wire155=name_slot[3] ? 1'b0 : name_wire154;
+    wire name_wire156=name_slot[2] ? 1'b0 : name_wire155;
+    wire name_wire157=name_slot[1] ? 1'b0 : name_wire156;
+    wire name_wire158=live_category[0] ? 1'b0 : name_wire48;
+    wire name_wire159=name_slot[3] ? 1'b0 : name_wire158;
+    wire name_wire160=name_slot[2] ? 1'b0 : name_wire159;
+    wire name_wire161=name_slot[1] ? 1'b0 : name_wire160;
+    wire name_wire162=name_slot[0] ? name_wire161 : name_wire157;
+    assign table_character[5]=name_wire162;
     function [3:0] scale20;
         input [4:0] pixel;
         begin
@@ -141,65 +278,85 @@ module vga (
             endcase
         end
     endfunction
-    wire [3:0] shared20_x=scale20(hand_pixel_x);
-    wire [3:0] shared20_y=scale20(hand_pixel_y);
+    wire [3:0] shared20_x=hand_pixel_x[3:0];
+    wire [3:0] shared20_y=hand_pixel_y[3:0];
 
     // Footer results share its native-size text request. All these text regions
-    // are spatially separate from the cards and payout sheet.
-    wire [5:0] font_character = footer_text_active ? footer_character :
-                               hold_text_active ? hold_character :
-                               (hand_text_active || payout_text_active) ? table_character : card_character;
-    wire [3:0] font_row = footer_text_active ? footer_pixel_y[3:0] :
-                         hold_text_active ? hold_glyph_y :
-                         hand_text_active ? shared20_y :
-                         payout_text_active ? payout_glyph_y : card_glyph_y;
-    wire [3:0] font_column = footer_text_active ? footer_pixel_x[3:0] :
-                            hold_text_active ? hold_glyph_x :
-                            hand_text_active ? shared20_x :
-                            payout_text_active ? payout_glyph_x : card_glyph_x;
+    // are spatially separate from the card and hand-name regions.
+    wire footer_zone = y >= 416;
+    wire card_zone = y >= 261;
+    wire hold_zone = y >= 246;
+    wire [5:0] font_character = footer_zone ? footer_character :
+                               card_zone ? card_character :
+                               hold_zone ? hold_character : table_character;
+    wire [3:0] font_row = footer_zone ? footer_pixel_y[3:0] :
+                         card_zone ? card_glyph_y :
+                         hold_zone ? hold_glyph_y : shared20_y;
+    wire [3:0] font_column = footer_zone ? footer_pixel_x[3:0] :
+                            card_zone ? card_glyph_x :
+                            hold_zone ? hold_glyph_x : shared20_x;
     wire font_active = (footer_text_active || hold_text_active ||
-                        hand_text_active || payout_text_active || card_text_active);
+                        hand_text_active || card_text_active);
     wire font_yellow = footer_text_active || (hand_text_active && hand_yellow);
-    wire font_card = card_text_active && !(footer_text_active ||
-                                          hold_text_active || hand_text_active || payout_text_active);
-    wire [11:0] font_pixels;
-    wire text_pixel = font_active && (font_column < 4'd12)
-                      && font_pixels[4'd11 - font_column];
+    // The text regions are vertically disjoint, and active glyph coordinates
+    // are already bounded to 0..11 by every producer.
+    wire font_card = card_text_active;
+    // Stage the glyph request, its background, and both sync signals together.
+    reg [5:0] c;
+    reg [3:0] row_q, col_q;
+    reg active_q, yellow_q, card_q, red_q, background_q, visible_q;
+    reg h1,v1,h2,v2;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
 
-    font_rom text_font (
-        .character(font_character), .row(font_row), .pixels(font_pixels)
-    );
+            {active_q,yellow_q,card_q,red_q,background_q} <= 0;
+            visible_q <= 1; h1<=1; v1<=1;
+        end else begin
 
+            {active_q,yellow_q,card_q,red_q,background_q,visible_q}
+              <= {font_active,font_yellow,font_card,card_red,card_active,visible};
+            h1<=h_raw; v1<=v_raw;
+        end
+    end
+    always @(posedge clk) begin
+        c<=font_character; row_q<=font_row; col_q<=font_column;
+    end
+    wire ink;
+    font_ink text_font(.character(c),.row(row_q),.col(4'd11-col_q),.ink(ink));
+    wire text_pixel=active_q && ink;
+    reg [1:0] red_d,green_d,blue_d;
     always @* begin
-        red   = 2'b00;
-        green = 2'b00;
-        blue  = 2'b00;
+        red_d   = 2'b00;
+        green_d = 2'b00;
+        blue_d  = 2'b00;
 
-        if (visible) begin
+        if (visible_q) begin
             // Green background
-            green = 2'b10;
+            green_d = 2'b10;
 
             // Card geometry is owned by card_faces.v, even before a deal.
-            if (card_active) begin
-                red   = 2'b11;
-                green = 2'b11;
-                blue  = 2'b11;
-            end
-
-            // Composite the payout panels over the background and cards.
-            if (payout_active) begin
-                red   = payout_red;
-                green = payout_green;
-                blue  = payout_blue;
+            if (background_q) begin
+                red_d   = 2'b11;
+                green_d = 2'b11;
+                blue_d  = 2'b11;
             end
 
             // Text is drawn last so glyph pixels overwrite the table panels.
             if (text_pixel) begin
-                red   = font_card ? (card_red ? 2'b11 : 2'b00) : 2'b11;
-                green = font_card ? 2'b00 : 2'b11;
-                blue  = font_card ? 2'b00 : (font_yellow ? 2'b00 : 2'b11);
+                red_d   = card_q ? (red_q ? 2'b11 : 2'b00) : 2'b11;
+                green_d = card_q ? 2'b00 : 2'b11;
+                blue_d  = card_q ? 2'b00 : (yellow_q ? 2'b00 : 2'b11);
             end
         end
     end
 
+    assign hsync=h2;
+    assign vsync=v2;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            {red,green,blue}<=6'b001000; h2<=1; v2<=1;
+        end else begin
+            {red,green,blue}<={red_d,green_d,blue_d}; h2<=h1; v2<=v1;
+        end
+    end
 endmodule

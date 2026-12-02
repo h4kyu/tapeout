@@ -37,7 +37,7 @@ async def native_matches_cocotb(dut):
         await both('set_holds')
         await both('press_deal_draw')
         await both('wait_for_state', 5)
-        await both('reset', 53)
+        # Capture a settled result after replacing all five cards.
         # No Python pin transfer for native frame capture. Cocotb reference
         # decodes every external sample independently into an RGB image.
         native.cycle_observers.clear()
@@ -50,14 +50,10 @@ async def native_matches_cocotb(dut):
             if capture.latest:
                 break
         metrics = native.driver.metrics()
-        if capture.latest is None:
-            # Tooling can be committed before the active VGA implementation.
-            assert capture.previous_h == capture.previous_v == 0, capture.status
-            assert not metrics.ready and metrics.frames == 0
-        else:
-            number, rgba = native.driver.latest_rgba()
-            assert number == capture.latest.number
-            assert rgb(rgba) == capture.latest.rgb
+        assert capture.latest is not None, capture.status
+        number, rgba = native.driver.latest_rgba()
+        assert number == capture.latest.number
+        assert rgb(rgba) == capture.latest.rgb
         assert metrics.errors == capture.errors == 0
         # Reset while locked/part way into another frame: discard partial image.
         await reference.reset(42)
