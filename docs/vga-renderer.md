@@ -11,11 +11,11 @@ frame periods before comparing a settled image.
 | Element | Visible layout |
 | --- | --- |
 | Background | Green table |
-| Hand name | Centered near y=216. White during HOLD and yellow at the result. |
-| HOLD | Above selected cards at y=246. Persists through the result. |
-| Cards | Five 110×154 rectangles at x=9+128×slot, y=261. |
-| Card artwork | Centered rank over suit. Hearts and diamonds are red. Clubs and spades are black. Reset cards are blank. |
-| Footer | Result and five-digit CREDITS at y=448. |
+| Hand name | Centered at y=80 with 24×24 glyphs. White during HOLD and yellow at the result. |
+| HOLD | Above selected cards at y=144 with 12×12 glyphs. Persists through the result. |
+| Cards | Five 110×154 rectangles at x=9+128×slot, y=163, centered vertically in the viewport. |
+| Card artwork | Centered 48×48 rank over suit. Hearts and diamonds are red. Clubs and spades are black. Reset cards are blank. |
+| Footer | Result at y=384 and five-digit CREDITS at y=432, both with 24×24 glyphs. |
 
 The footer shows `WIN` with the award or `GAME OVER` for a zero-payout round.
 The [payout schedule](poker-core.md#payouts) is in the game guide. The renderer

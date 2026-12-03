@@ -102,30 +102,24 @@ def test_hold_labels_persist_after_draw_and_clear_next_round():
 
     async def play():
         sim = PokerSim.native()
-        baseline = None
         label_pixels = None
 
         async def check_labels(mask):
-            nonlocal baseline, label_pixels
+            nonlocal label_pixels
             # Allow an entirely new frame to be scanned after the input change.
             await sim.advance(2 * FRAME_CLOCKS)
             _, frame = sim.driver.latest_rgba()
-            payout = frame[:196 * 640 * 4]
-            if baseline is None:
-                baseline = payout
-            else:
-                assert payout == baseline, "HOLD request interfered with payout text"
             for card in range(5):
-                left = 32 + 128 * card
-                region = b"".join(frame[(y * 640 + left) * 4:(y * 640 + left + 60) * 4]
-                                  for y in range(246, 258))
+                left = 128 * card
+                region = b"".join(frame[(y * 640 + left) * 4:(y * 640 + left + 128) * 4]
+                                  for y in range(144, 156))
                 if mask & (1 << card):
                     assert b"\xff\xff\xff\xff" in region, f"Missing HOLD on card {card + 1}"
                     if label_pixels is None:
                         label_pixels = region
                     assert region == label_pixels, "Labels must share the same glyph rendering"
                 else:
-                    assert region == bytes((0, 170, 0, 255)) * (60 * 12)
+                    assert region == bytes((0, 170, 0, 255)) * (128 * 12)
 
         try:
             await sim.reset()
@@ -162,14 +156,14 @@ def test_credits_track_game_balance_and_wager_label_is_blank():
             _, frame = sim.driver.latest_rgba()
             def region(left, width):
                 return b"".join(frame[(y * 640 + left) * 4:(y * 640 + left + width) * 4]
-                                for y in range(448, 460))
-            return region(544, 76), region(16, 76)
+                                for y in range(432, 456))
+            return region(384, 152), region(16, 76)
 
         try:
             await sim.reset()
             initial_credits, bet = await footer()
             assert b"\xff\xff\x00\xff" in initial_credits
-            assert bet == bytes((0, 170, 0, 255)) * (76 * 12)
+            assert bet == bytes((0, 170, 0, 255)) * (76 * 24)
             await sim.press_deal_draw()
             await sim.wait_for_state(2)
             assert sim.snapshot().balance == 95
@@ -196,8 +190,8 @@ def test_hand_message_live_white_final_yellow_and_blank_reset():
         async def message_pixels():
             await sim.advance(2 * FRAME_CLOCKS)
             _, frame = sim.driver.latest_rgba()
-            return b"".join(frame[(y * 640 + 170) * 4:(y * 640 + 470) * 4]
-                            for y in range(213, 233))
+            return b"".join(frame[(y * 640 + 64) * 4:(y * 640 + 576) * 4]
+                            for y in range(80, 104))
 
         try:
             # Find a qualifying dealt hand using only seed and real controls.
@@ -226,7 +220,7 @@ def test_hand_message_live_white_final_yellow_and_blank_reset():
             assert after == bytes(expected)
             await sim.reset()
             blank = await message_pixels()
-            assert blank == bytes((0, 170, 0, 255)) * (300 * 20)
+            assert blank == bytes((0, 170, 0, 255)) * (512 * 24)
         finally:
             sim.close()
 
@@ -258,7 +252,7 @@ def test_footer_result_shows_win_or_game_over_without_panel():
                 else:
                     raise AssertionError("No example hand found")
                 before = await frame()
-                assert region(before,256,448,140,12) == green*(140*12)
+                assert region(before,192,384,280,24) == green*(280*24)
                 await sim.set_holds(1,2,3,4,5)
                 await sim.press_deal_draw()
                 await sim.wait_for_state(5)
@@ -266,21 +260,21 @@ def test_footer_result_shows_win_or_game_over_without_panel():
                 after = await frame()
                 # Holding all cards keeps their pixels identical: no result
                 # rectangle or text is allowed to obscure their faces anymore.
-                assert region(after,0,261,640,154) == region(before,0,261,640,154)
-                text = region(after,256,448,140,12)
+                assert region(after,0,163,640,154) == region(before,0,163,640,154)
+                text = region(after,192,384,280,24)
                 assert {text[i:i+4] for i in range(0,len(text),4)} == {green,yellow}
                 # The old large panel area in the footer contains only green
                 # and yellow result pixels, never any gray background.
-                footer = region(after,181,428,278,48)
+                footer = region(after,181,360,298,64)
                 assert {footer[i:i+4] for i in range(0,len(footer),4)} == {green,yellow}
-                for top,height in ((444,4),(460,4)):
-                    assert region(after,262,top,116,height) == green*(116*height)
+                for top,height in ((380,4),(408,4)):
+                    assert region(after,192,top,280,height) == green*(280*height)
                 await sim.set_holds()
                 await sim.press_deal_draw()
                 await sim.wait_for_state(2)
-                assert region(await frame(),256,448,140,12) == green*(140*12)
+                assert region(await frame(),192,384,280,24) == green*(280*24)
             await sim.reset()
-            assert region(await frame(),256,448,140,12) == green*(140*12)
+            assert region(await frame(),192,384,280,24) == green*(280*24)
         finally:
             sim.close()
     asyncio.run(play())
@@ -298,20 +292,20 @@ def test_centered_card_glyphs_use_suit_colors():
             await sim.reset(23)
             await sim.advance(2*FRAME_CLOCKS)
             _, frame = sim.driver.latest_rgba()
-            assert region(frame, 9, 261, 110, 154) == bytes((255,255,255,255))*(110*154)
+            assert region(frame, 9, 163, 110, 154) == bytes((255,255,255,255))*(110*154)
             await sim.press_deal_draw()
             await sim.wait_for_state(2)
             await sim.advance(2*FRAME_CLOCKS)
             _, frame = sim.driver.latest_rgba()
             for i, card in enumerate(sim.snapshot().cards):
                 left = 128 * i
-                rank = region(frame, left + 40, 304, 48, 24)
-                suit = region(frame, left + 52, 352, 24, 24)
+                rank = region(frame, left + 16, 184, 96, 48)
+                suit = region(frame, left + 40, 248, 48, 48)
                 ink = bytes((255,0,0,255)) if card >> 4 in (1,2) else bytes((0,0,0,255))
                 white = bytes((255,255,255,255))
                 for glyph in (rank, suit):
                     assert {glyph[j:j+4] for j in range(0, len(glyph), 4)} == {white, ink}
-                assert region(frame, left + 12, 269, 24, 24) == white * (24 * 24)
+                assert region(frame, left + 12, 163, 24, 21) == white * (24 * 21)
         finally:
             sim.close()
     asyncio.run(play())

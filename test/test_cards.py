@@ -17,9 +17,9 @@ async def card_faces_and_indices(dut):
     dut.card_values.value = 0
     for slot in range(5):
         left = 128 * slot
-        for x, y, inside in ((8, 261, False), (9, 261, True),
-                             (118, 414, True), (119, 414, False),
-                             (64, 260, False), (64, 415, False)):
+        for x, y, inside in ((8, 163, False), (9, 163, True),
+                             (118, 316, True), (119, 316, False),
+                             (64, 162, False), (64, 317, False)):
             assert (await sample(left + x, y))[:2] == (int(inside), 0)
 
     rank_glyphs = {**{rank: rank + 1 for rank in range(2, 10)},
@@ -30,11 +30,11 @@ async def card_faces_and_indices(dut):
             red = int(suit in (1, 2))
             for rank in range(2, 15):
                 dut.card_values.value = ((suit << 4) | rank) << (6 * slot)
-                rank_cells = ((40, 2), (64, 1)) if rank == 10 else ((52, rank_glyphs[rank]),)
+                rank_cells = ((16, 2), (64, 1)) if rank == 10 else ((40, rank_glyphs[rank]),)
                 for x, glyph in rank_cells:
-                    assert await sample(left + x, 304) == (1, 1, glyph, 0, 0, red)
-                    assert await sample(left + x + 23, 327) == (1, 1, glyph, 11, 11, red)
-                assert await sample(left + 52, 352) == (1, 1, 37 + suit, 0, 0, red)
-                assert await sample(left + 75, 375) == (1, 1, 37 + suit, 11, 11, red)
-                for x, y in ((12, 270), (64, 303), (64, 328), (76, 352), (64, 376)):
+                    assert await sample(left + x, 184) == (1, 1, glyph, 0, 0, red)
+                    assert await sample(left + x + 47, 231) == (1, 1, glyph, 11, 11, red)
+                assert await sample(left + 40, 248) == (1, 1, 37 + suit, 0, 0, red)
+                assert await sample(left + 87, 295) == (1, 1, 37 + suit, 11, 11, red)
+                for x, y in ((12, 170), (64, 183), (64, 232), (88, 248), (64, 296)):
                     assert (await sample(left + x, y))[:2] == (1, 0)

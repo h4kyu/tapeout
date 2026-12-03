@@ -41,10 +41,10 @@ async def credits_bet_readout(dut):
         assert int(dut.status_unit.displayed_digits.value) == int(f"{balance:05d}", 16)
         digits = f"{balance:05d}"
         for column in range(5):
-            assert await pixel(544 + 16 * column, 448) == (1, int(digits[column]) + 1, 0, 0)
-        label_left = 416
+            assert await pixel(384 + 32 * column, 432) == (1, int(digits[column]) + 1, 0, 0)
+        label_left = 128
         for column, character in enumerate((13, 28, 15, 14, 19, 30, 29)):
-            assert (await pixel(label_left + 16 * column, 448))[:2] == (1, character)
+            assert (await pixel(label_left + 32 * column, 432))[:2] == (1, character)
 
     # Conversion must never expose partially shifted BCD, even if balance
     # changes while a previous conversion is still running.
@@ -60,8 +60,8 @@ async def credits_bet_readout(dut):
     assert int(dut.status_unit.displayed_digits.value) == 0x65535
 
     # The proof-of-concept footer has no separate wager label.
-    for x, y in ((16, 448), (25, 452), (80, 459), (415, 448),
-                 (416, 447), (416, 460), (620, 448)):
+    for x, y in ((16, 432), (25, 436), (80, 455), (127, 432),
+                 (128, 431), (128, 456), (620, 432), (352, 432), (152, 432)):
         assert (await pixel(x, y))[0] == 0
 
     dut.status_balance.value = 7
