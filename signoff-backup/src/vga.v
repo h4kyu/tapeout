@@ -75,20 +75,20 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
 
     wire hand_text_active;
     wire hand_yellow;
-    wire [3:0] hand_text_row;
-    wire [3:0] hand_text_column;
     wire [4:0] hand_pixel_x;
     wire [4:0] hand_pixel_y;
 
     wire [3:0] live_category = state == 5 ? result_category : hand_category;
     wire odd_name = live_category == 1 || live_category == 3 || live_category == 5 || live_category == 9;
-    wire [3:0] name_px={x[3] ^ odd_name,x[2:0]};
+    wire [3:0] name_px={x[4] ^ odd_name,x[3:1]};
     assign hand_pixel_x={1'b0,name_px};
-    assign hand_pixel_y={1'b0,~y[3],y[2:0]};
+    assign hand_pixel_y={1'b0,~y[4],y[3:1]};
     assign hand_yellow=state==4 || state==5;
-    assign hand_text_active=live_category>=1 && live_category<=9 && (state==2 || state==4 || state==5) && y>=216 && y<228 && x>=192 && x<448 && name_px<12;
+    assign hand_text_active=live_category>=1 && live_category<=9 && (state==2 || state==4 || state==5) && y>=80 && y<104 && x>=64 && x<576 && name_px<12;
     wire [5:0] table_character;
-    wire [3:0] name_slot=x[7:4] - {3'b0,(odd_name && !x[3])};
+    // The name decoder uses the original 16-slot address space. Rebase it
+    // around x=320 with 32-pixel slots and a half-slot offset for odd lengths.
+    wire [3:0] name_slot=x[8:5] + (odd_name && !x[4] ? 4'd9 : 4'd10);
     wire name_wire0=live_category[2] ? 1'b1 : 1'b0;
     wire name_wire1=live_category[1] ? name_wire0 : 1'b1;
     wire name_wire2=live_category[2] ? 1'b0 : 1'b1;
@@ -281,11 +281,11 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire [3:0] shared20_x=hand_pixel_x[3:0];
     wire [3:0] shared20_y=hand_pixel_y[3:0];
 
-    // Footer results share its native-size text request. All these text regions
+    // Credits and results share the footer text request. All these text regions
     // are spatially separate from the card and hand-name regions.
-    wire footer_zone = y >= 416;
-    wire card_zone = y >= 261;
-    wire hold_zone = y >= 246;
+    wire footer_zone = y >= 320;
+    wire card_zone = y >= 163;
+    wire hold_zone = y >= 128;
     wire [5:0] font_character = footer_zone ? footer_character :
                                card_zone ? card_character :
                                hold_zone ? hold_character : table_character;
