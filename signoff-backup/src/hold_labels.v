@@ -1,7 +1,7 @@
 `default_nettype none
 
 // Center a 54-pixel HOLD label over each selected 110-pixel card.
-// Labels use 12x12 glyphs with two pixels between characters, at y=246.
+// Labels use 12x12 glyphs with four pixels between characters, at y=144.
 // This module requests glyphs; the shared font ROM remains in vga.v.
 module hold_labels (
     input  wire [9:0] x,
@@ -26,10 +26,10 @@ module hold_labels (
     endfunction
 
     always @* begin
-        text_active = y>=246 && y<258 && x<640 && x[6:0]>=32 && x[6:0]<96
+        text_active = y>=144 && y<156 && x<640 && x[6:0]>=32 && x[6:0]<96
                     && x[3:0]<12 && held_cards[x[9:7]];
         character=hold_character(x[5:4]-2'd2);
     end
     assign glyph_x=x[3:0];
-    assign glyph_y=y-246;
+    assign glyph_y=y[3:0];
 endmodule

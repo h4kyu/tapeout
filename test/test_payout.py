@@ -14,6 +14,6 @@ async def payout_sheet_text(dut):
         await sim.reset()
         await sim.advance(2*FRAME_CLOCKS)
         assert capture.errors==0 and capture.latest is not None
-        assert capture.latest.rgb[:196*640*3] == bytes((0,170,0))*(196*640)
+        assert capture.latest.rgb[:163*640*3] == bytes((0,170,0))*(163*640)
     finally:
         sim.close()

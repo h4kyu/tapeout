@@ -1,2 +1,2 @@
-PASS: final gate logic and reference VGA pins matched for    15001259 cycles across           6 draws.
-- mapped_compare.sv:33: Verilog $finish
+PASS: routed and RTL pins match for    15001260 production clocks across           6 draws
+- mapped_compare.sv:34: Verilog $finish
