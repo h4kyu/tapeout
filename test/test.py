@@ -150,7 +150,7 @@ async def integrated_rounds(dut):
             else:
                 assert final[i] not in initial, "Discarded cards cannot be redealt"
         category = reference(final)
-        assert int(game.result_category.value) == category
+        assert int(game.hand_type.value) == category
         assert int(game.result_payout.value) == PAYOUTS[category]
         assert int(game.balance.value) == 95 + PAYOUTS[category]
         await tick(300)

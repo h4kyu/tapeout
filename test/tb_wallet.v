@@ -2,7 +2,7 @@
 // Exhaust the reachable balances and transitions of the physical decimal bank.
 module tb_wallet;
     reg clk=0, rst_n=1, bet=0, award=0, result=0;
-    reg [3:0] category=0, result_category=0;
+    reg [3:0] hand_type=0;
     wire funded;
     wire [15:0] balance;
     wire [19:0] displayed;
@@ -23,6 +23,7 @@ module tb_wallet;
     endtask
 
     integer awards [0:10];
+    localparam integer DISPLAY_DELAY = 5;
     integer prior, op, expected, elapsed;
     reg [19:0] original_digits, final_digits;
     initial begin
@@ -36,27 +37,27 @@ module tb_wallet;
                 // Seed the committed bank between transactions, then use the
                 // same action and result signals that the controller supplies.
                 wallet.account={original_digits[19:4],original_digits[0]};
-                result=0; bet=op==10; award=!bet; category=bet ? 0 : op;
+                result=0; bet=op==10; award=!bet; hand_type=bet ? 0 : op;
                 #1;
                 if (balance!==prior || funded!==(prior>=5)) $fatal(1,"initial");
                 tick();
-                result=award; result_category=category; bet=0; award=0;
+                result=award; bet=0; award=0;
                 expected=prior+awards[op];
                 if(expected>65535) expected=65535;
                 final_digits=decimal_digits(expected);
-                for(elapsed=0; elapsed<=17; elapsed=elapsed+1) begin
+                for(elapsed=0; elapsed<=DISPLAY_DELAY; elapsed=elapsed+1) begin
                     #1;
                     if(balance!==expected || funded!==(expected>=5) ||
-                       displayed!==(elapsed<17 ? original_digits : final_digits))
+                       displayed!==(elapsed<DISPLAY_DELAY ? original_digits : final_digits))
                         $fatal(1,"balance=%d op=%d clock=%d",prior,op,elapsed);
-                    if(elapsed<17) tick();
+                    if(elapsed<DISPLAY_DELAY) tick();
                 end
             end
         end
         // An asynchronous reset cancels an in-flight update.
-        award=1; category=9; tick(); #1; rst_n=0; #1;
+        award=1; hand_type=9; tick(); #1; rst_n=0; #1;
         if(balance!==100 || displayed!==20'h00100) $fatal(1,"reset");
-        $display("PASS: every reachable balance, every legal award/wager, 17-clock visibility, reset");
+        $display("PASS: every reachable balance, every legal award/wager, %0d-clock visibility, reset", DISPLAY_DELAY);
         $finish;
     end
 endmodule

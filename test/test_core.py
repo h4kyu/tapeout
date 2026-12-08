@@ -71,7 +71,6 @@ async def reset(dut):
     assert int(dut.cards.value) == 0
     assert int(dut.dealt_mask.value) == 0
     assert int(dut.state.value) == 0
-    assert int(dut.result_category.value) == 0
     assert int(dut.result_payout.value) == 0
     dut.rst_n.value = 1
     await tick(dut)
@@ -112,7 +111,7 @@ async def deal(dut, cards, holds=0):
         await offer(dut, card)
     await wait_state(dut, 2)
     assert hand(dut) == cards
-    assert int(dut.hand_category.value) == reference(cards)
+    assert int(dut.hand_type.value) == reference(cards)
 
 
 @cocotb.test()
@@ -129,10 +128,13 @@ async def basic_deal_draw_round(dut):
     await press_deal_draw(dut, 0b10101)  # Keep cards 1, 3, and 5.
     await offer(dut, 0x12)  # Pair of twos.
     await offer(dut, 0x1D)  # Pair of kings.
+    await wait_state(dut, 4)
+    assert int(dut.hand_type.value) == 2
+    assert int(dut.result_payout.value) == 0
+    assert int(dut.balance.value) == 95
     await wait_state(dut, 5)
     assert hand(dut) == [2, 0x12, 0x29, 0x1D, 13]
-    assert int(dut.result_category.value) == 2
-    assert int(dut.hand_category.value) == 2
+    assert int(dut.hand_type.value) == 2
     assert int(dut.result_payout.value) == 10
     assert int(dut.balance.value) == 105
     assert int(dut.can_deal.value) == 1
@@ -160,13 +162,12 @@ async def displayed_payout_from_final_category(dut):
     ]
     for cards, category in cases:
         await deal(dut, cards)
-        assert int(dut.result_category.value) == 0
         assert int(dut.result_payout.value) == 0
         balance_before = int(dut.balance.value)
         await press_deal_draw(dut, 31)
         await wait_state(dut, 5)
         for _ in range(3):
-            assert int(dut.result_category.value) == category
+            assert int(dut.hand_type.value) == category
             assert int(dut.result_payout.value) == PAYOUTS[category]
             assert int(dut.balance.value) == balance_before + PAYOUTS[category]
             await tick(dut)
@@ -301,7 +302,7 @@ async def rejection_holds_and_accounting(dut):
     assert hand(dut) == [2, 0x12, 0x29, 0x1D, 13]
     assert int(dut.held_cards.value) == 0b10101
     assert int(dut.dealt_mask.value) == used(initial + [0x12, 0x1D])
-    assert int(dut.result_category.value) == 2
+    assert int(dut.hand_type.value) == 2
     assert int(dut.result_payout.value) == 10
     assert int(dut.balance.value) == 105
     await tick(dut, 10)
@@ -312,7 +313,7 @@ async def rejection_holds_and_accounting(dut):
     await press_deal_draw(dut, 31)
     await wait_state(dut, 5)  # Hold all needs no RNG candidate.
     assert int(dut.balance.value) == 4100
-    assert int(dut.result_category.value) == 9
+    assert int(dut.hand_type.value) == 9
 
 
 @cocotb.test()
@@ -387,7 +388,7 @@ async def all_hold_masks_and_random_rounds(dut):
         category = reference(expected)
         assert hand(dut) == expected
         assert int(dut.dealt_mask.value) == used(consumed)
-        assert int(dut.result_category.value) == category
+        assert int(dut.hand_type.value) == category
         assert int(dut.balance.value) == expected_balance + PAYOUTS[category]
 
 

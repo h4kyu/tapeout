@@ -6,14 +6,13 @@
 module poker_evaluator #(parameter DEALER_VALIDATED=0) (
     input wire [29:0] cards,
     output reg [3:0] category,
-    output reg [11:0] payout
+    output wire [11:0] payout
 );
     wire [3:0] rank [0:4];
     wire [1:0] suit [0:4];
     wire [4:0] rank_equal [0:4];
-    reg [12:0] ranks;
     reg valid_hand, flush, straight;
-    integer i, j, k;
+    integer i, j;
     reg pair_found, trips_found, quads_found, two_pairs_found;
     reg high_pair;
 
@@ -34,7 +33,6 @@ module poker_evaluator #(parameter DEALER_VALIDATED=0) (
     endgenerate
 
     always @* begin
-        ranks = 13'b0;
         valid_hand = 1'b1;
         flush = 1'b1;
         straight = 1'b0;
@@ -43,9 +41,6 @@ module poker_evaluator #(parameter DEALER_VALIDATED=0) (
         quads_found = 1'b0;
         two_pairs_found = 1'b0;
         high_pair = 1'b0;
-        for (k=0; k<13; k=k+1)
-            ranks[k] = (rank[0] == k+2) || (rank[1] == k+2) ||
-                       (rank[2] == k+2) || (rank[3] == k+2) || (rank[4] == k+2);
         for (i = 0; i < 5; i = i + 1) begin
             if (!DEALER_VALIDATED && (rank[i] < 2 || rank[i] > 14)) valid_hand = 1'b0;
 
@@ -101,27 +96,49 @@ module poker_evaluator #(parameter DEALER_VALIDATED=0) (
             ((rank[0] >= 10 && rank[0] <= 14) && (rank[1] >= 10 && rank[1] <= 14) && (rank[2] >= 10 && rank[2] <= 14) && (rank[3] >= 10 && rank[3] <= 14) && (rank[4] >= 10 && rank[4] <= 14)) ||
             ((rank[0] <= 5 || rank[0] == 14) && (rank[1] <= 5 || rank[1] == 14) && (rank[2] <= 5 || rank[2] == 14) && (rank[3] <= 5 || rank[3] == 14) && (rank[4] <= 5 || rank[4] == 14)));
         category = 4'd0;
-        payout = 12'd0;
         if (valid_hand) begin
             if (flush && straight && rank[0] >= 10 && rank[1] >= 10 && rank[2] >= 10 && rank[3] >= 10 && rank[4] >= 10) begin
-                category = 4'd9; payout = 12'd4000;
+                category = 4'd9;
             end else if (flush && straight) begin
-                category = 4'd8; payout = 12'd250;
+                category = 4'd8;
             end else if (quads_found) begin
-                category = 4'd7; payout = 12'd125;
+                category = 4'd7;
             end else if (trips_found && two_pairs_found) begin
-                category = 4'd6; payout = 12'd45;
+                category = 4'd6;
             end else if (flush) begin
-                category = 4'd5; payout = 12'd30;
+                category = 4'd5;
             end else if (straight) begin
-                category = 4'd4; payout = 12'd20;
+                category = 4'd4;
             end else if (trips_found) begin
-                category = 4'd3; payout = 12'd15;
+                category = 4'd3;
             end else if (two_pairs_found) begin
-                category = 4'd2; payout = 12'd10;
+                category = 4'd2;
             end else if (pair_found && high_pair) begin
-                category = 4'd1; payout = 12'd5;
+                category = 4'd1;
             end
         end
+    end
+
+    poker_payout award(.category(category), .payout(payout));
+endmodule
+
+// Fixed awards for the five-credit wager.
+module poker_payout (
+    input wire [3:0] category,
+    output reg [11:0] payout
+);
+    always @* begin
+        case (category)
+            4'd1: payout = 12'd5;
+            4'd2: payout = 12'd10;
+            4'd3: payout = 12'd15;
+            4'd4: payout = 12'd20;
+            4'd5: payout = 12'd30;
+            4'd6: payout = 12'd45;
+            4'd7: payout = 12'd125;
+            4'd8: payout = 12'd250;
+            4'd9: payout = 12'd4000;
+            default: payout = 12'd0;
+        endcase
     end
 endmodule

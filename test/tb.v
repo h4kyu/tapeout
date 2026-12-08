@@ -204,8 +204,7 @@ module tb ();
   wire [4:0] core_held_cards;
   wire [2:0] core_state;
   wire [15:0] core_balance;
-  wire [3:0] core_hand_category;
-  wire [3:0] core_result_category;
+  wire [3:0] core_hand_type;
   wire [11:0] core_result_payout;
   wire core_can_deal;
 
@@ -216,7 +215,7 @@ module tb ();
       .dealer_ready(core_dealer_ready), .cards(core_cards),
       .dealt_mask(core_dealt_mask), .held_cards(core_held_cards),
       .state(core_state), .balance(core_balance),
-      .hand_category(core_hand_category), .result_category(core_result_category), .result_payout(core_result_payout),
+      .hand_type(core_hand_type), .result_payout(core_result_payout),
       .can_deal(core_can_deal)
   );
 

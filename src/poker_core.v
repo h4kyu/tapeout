@@ -2,7 +2,7 @@
 
 // core digital logic implementation
 module poker_core #(parameter SPACED_CREDITS=0) (
-    output wire [3:0] screen_category,
+    output wire [3:0] hand_type,
     output wire [19:0] credit_digits,
     input wire clk,
     input wire rst_n,
@@ -16,9 +16,7 @@ module poker_core #(parameter SPACED_CREDITS=0) (
     output reg [4:0] held_cards,
     output reg [2:0] state,
     output reg [15:0] balance,
-    output wire [3:0] hand_category,
-    output wire [3:0] result_category,
-    output reg [11:0] result_payout,
+    output wire [11:0] result_payout,
     output wire can_deal
 );
 
@@ -29,65 +27,44 @@ module poker_core #(parameter SPACED_CREDITS=0) (
                EVALUATE = 3'd4, 
                RESULT = 3'd5;
 
-    assign result_category=(state==RESULT) ? screen_category : 0;
     wire dealer_done;
-
-    wire [3:0] category;
-    wire [11:0] payout;
-    // Expose the existing evaluator for live display; no second evaluator.
-    // The dealer guarantees unique valid cards once the initial hand is full.
-    // During its initial fill, the old evaluator returned zero for empty slots.
-    assign hand_category = (state==IDLE || (state==DEALING && !dealer_done)) ? 4'd0 : category;
     wire funded;
     assign can_deal = (state == IDLE || state == RESULT) && funded;
     wire start_deal = deal_draw_pulse && can_deal;
     wire start_draw = deal_draw_pulse && state == HOLD;
 
-    wire [16:0] balance_change = start_deal ? 17'h1fffb : {5'b0,payout};
-    wire [16:0] credited_balance = {1'b0,balance} + balance_change;
-    poker_dealer #(.SHARED_CONTROL(1)) dealer (
+    poker_dealer dealer (
         .core_state(state), .core_held(held_cards),
         .clk(clk), .rst_n(rst_n), .start(start_deal || start_draw),
-        .draw_mode(start_draw), .hold_mask(hold_mask),
+        .draw_mode(start_draw),
         .candidate(candidate), .prng_ready(prng_ready),
         .dealer_ready(dealer_ready),
-        .final_category(screen_category), .done(dealer_done), .cards(cards), .dealt_mask(dealt_mask)
+        .hand_type(hand_type), .done(dealer_done), .cards(cards), .dealt_mask(dealt_mask)
     );
-    
-    poker_evaluator #(.DEALER_VALIDATED(1)) evaluator (.cards(cards), .category(category), .payout(payout));
 
-    // Only latch the final category; its fixed award needs no separate storage.
-    always @* begin
-        case (result_category)
-            4'd1: result_payout = 12'd5;
-            4'd2: result_payout = 12'd10;
-            4'd3: result_payout = 12'd15;
-            4'd4: result_payout = 12'd20;
-            4'd5: result_payout = 12'd30;
-            4'd6: result_payout = 12'd45;
-            4'd7: result_payout = 12'd125;
-            4'd8: result_payout = 12'd250;
-            4'd9: result_payout = 12'd4000;
-            default: result_payout = 12'd0;
-        endcase
-    end
+    // The dealer has scored all five slots in HOLD, EVALUATE, and RESULT.
+    wire [11:0] award_amount;
+    poker_payout award_lookup(.category(hand_type), .payout(award_amount));
+    assign result_payout = (state == RESULT) ? award_amount : 12'd0;
 
     generate if (SPACED_CREDITS) begin : decimal_account
         wire [15:0] observed_balance;
         poker_wallet wallet(.clk(clk), .rst_n(rst_n), .bet(start_deal),
-            .award(state == EVALUATE), .category(screen_category), .result_category(result_category), .result(state == RESULT), .funded(funded),
+            .award(state == EVALUATE), .hand_type(hand_type),
+            .result(state == RESULT), .funded(funded),
             .balance(observed_balance), .displayed(credit_digits));
         always @* balance = observed_balance;
     end else begin : binary_account
+        wire [16:0] balance_change = start_deal ? 17'h1fffb : {5'b0,award_amount};
+        wire [16:0] credited_balance = {1'b0,balance} + balance_change;
+        wire balance_clock;
         assign funded = balance >= 16'd5;
         assign credit_digits = 0;
-    wire balance_clock;
-    clock_gate balance_gate(.clk(clk),.enable(start_deal || state==EVALUATE),.gated_clk(balance_clock));
-    always @(posedge balance_clock or negedge rst_n) begin
-        if(!rst_n) balance<=16'd100;
-        else balance<=(state==EVALUATE && credited_balance[16]) ? 16'hffff : credited_balance[15:0];
-    end
-
+        clock_gate balance_gate(.clk(clk),.enable(start_deal || state==EVALUATE),.gated_clk(balance_clock));
+        always @(posedge balance_clock or negedge rst_n) begin
+            if(!rst_n) balance<=16'd100;
+            else balance<=(state==EVALUATE && credited_balance[16]) ? 16'hffff : credited_balance[15:0];
+        end
     end endgenerate
 
     always @(posedge clk or negedge rst_n) begin
@@ -119,58 +96,79 @@ module poker_core #(parameter SPACED_CREDITS=0) (
 endmodule
 
 // Keep the committed balance in the same decimal representation used on screen.
-// An action takes effect immediately for gameplay. Seventeen clocks later the
-// pending amount commits, matching the original converter's atomic display.
+// An action takes effect immediately for gameplay. The displayed amount
+// commits as a unit five clocks later.
 module poker_wallet(
     input wire clk, rst_n, bet, award,
-    input wire [3:0] category, result_category, input wire result,
+    input wire [3:0] hand_type, input wire result,
     output wire funded, output wire [15:0] balance, output wire [19:0] displayed
 );
-    reg [4:0] remaining;
-    wire [3:0] operation = result ? result_category : 4'd10;
+    localparam [2:0] TENS = 3'd5,
+                     HUNDREDS = 3'd4,
+                     THOUSANDS = 3'd3,
+                     TEN_THOUSANDS = 3'd2,
+                     COMMIT = 3'd1;
+
+    reg [2:0] remaining;
+    wire [3:0] operation = result ? hand_type : 4'd10;
     reg [16:0] account; // Four full decimal digits plus the 0/5 units bit
     wire spend = operation == 10;
     wire units = spend || operation == 1 || operation == 3 ||
                  operation == 6 || operation == 7;
-    // Four low-phase nibble operations prepare a shadow balance before the
-    // atomic 17-cycle commit. Each digit uses the same BCD adder.
-    wire [1:0] pos=remaining[1:0];
+    // Returns the requested decimal digit of the payout defined in poker_payout.
+    function automatic [3:0] award_digit(input [3:0] award_code, input [2:0] digit_step);
+        begin
+            award_digit = 4'd0;
+            case (digit_step)
+                TENS: case (award_code)
+                    4'd2, 4'd3: award_digit = 4'd1;
+                    4'd4, 4'd7: award_digit = 4'd2;
+                    4'd5: award_digit = 4'd3;
+                    4'd6: award_digit = 4'd4;
+                    4'd8: award_digit = 4'd5;
+                    default: award_digit = 4'd0;
+                endcase
+                HUNDREDS: case (award_code)
+                    4'd7: award_digit = 4'd1;
+                    4'd8: award_digit = 4'd2;
+                    default: award_digit = 4'd0;
+                endcase
+                THOUSANDS: if (award_code == 4'd9) award_digit = 4'd4;
+                default: award_digit = 4'd0;
+            endcase
+        end
+    endfunction
+
     reg [3:0] src_digit,increment;
     always @* begin
-        case(pos)
-            0:src_digit=account[4:1];
-            3:src_digit=account[8:5];
-            2:src_digit=account[12:9];
-            default:src_digit=account[16:13];
+        case (remaining)
+            TENS:          src_digit = account[4:1];
+            HUNDREDS:      src_digit = account[8:5];
+            THOUSANDS:     src_digit = account[12:9];
+            TEN_THOUSANDS: src_digit = account[16:13];
+            default:       src_digit = 4'd0;
         endcase
-        increment=0;
-        if(spend) increment=9;
-        else case(pos)
-            0:case(operation)
-                2,3:increment=1;4,7:increment=2;5:increment=3;
-                6:increment=4;8:increment=5; default:increment=0;
-            endcase
-            3:case(operation) 7:increment=1;8:increment=2;default:increment=0;endcase
-            2:if(operation==9)increment=4;
-            default:increment=0;
-        endcase
+        if (spend) increment = 4'd9;
+        else increment = award_digit(operation, remaining);
     end
+
     reg carry;
-    wire [4:0] raw={1'b0,src_digit}+increment+((pos==0) ? account[0] && units : carry);
+    wire [4:0] raw = {1'b0, src_digit} + increment
+                     + ((remaining == TENS) ? account[0] && units : carry);
     wire spill=raw>=10;
     wire [3:0] prepared=raw[3:0]+(spill ? 4'd6 : 4'd0);
     always @(posedge clk) carry<=spill;
-    // Four successive steps shift the updated digits into the shadow word.
-    // This bank commits as a unit after the external 17-clock display delay.
+    // Reuse the BCD adder for four clocks, then commit all digits together.
     reg [15:0] temp;
     wire work_clock;
-    clock_gate add_gate(.clk(clk), .enable(remaining >= 13 && remaining <= 16),
+    clock_gate add_gate(.clk(clk), .enable(remaining >= TEN_THOUSANDS && remaining <= TENS),
                         .gated_clk(work_clock));
     always @(posedge work_clock)
         temp <= {prepared, temp[15:4]};
     localparam [16:0] MAX_CREDITS={16'h6553,1'b1};
     wire [16:0] trial={temp,account[0]^units};
     wire [16:0] adjusted=(trial>MAX_CREDITS) ? MAX_CREDITS : trial;
+
     wire pending = remaining != 0;
     assign funded = !pending ? |account : !spend || (|account[16:1]);
     // The immediate binary balance is an observation port. In the production
@@ -179,24 +177,31 @@ module poker_wallet(
                        + account[8:5] * 16'd100 + account[4:1] * 16'd10
                        + (account[0] ? 16'd5 : 0);
     reg [15:0] delta;
-    always @* case (operation)
-        1: delta=5; 2: delta=10; 3: delta=15; 4: delta=20;
-        5: delta=30; 6: delta=45; 7: delta=125; 8: delta=250;
-        9: delta=4000; 10: delta=16'hfffb; default: delta=0;
-    endcase
+    always @* begin
+        if (spend) delta = 16'hfffb;
+        else begin
+            delta = award_digit(operation, THOUSANDS) * 16'd1000
+                  + award_digit(operation, HUNDREDS) * 16'd100
+                  + award_digit(operation, TENS) * 16'd10;
+            if (units) delta = delta + 16'd5;
+        end
+    end
+    wire [16:0] pending_balance = {1'b0, committed_binary} + {1'b0, delta};
+    // binary value exposed for testing
     assign balance = !pending ? committed_binary :
-                     (!spend && ({1'b0,committed_binary}+{1'b0,delta} > 17'd65535)) ? 16'hffff : committed_binary + delta;
+                     (!spend && pending_balance[16]) ? 16'hffff : pending_balance[15:0];
     assign displayed = {account[16:1],1'b0,account[0],1'b0,account[0]};
+    
     wire commit_clock;
-    clock_gate account_gate(.clk(clk), .enable(remaining == 1), .gated_clk(commit_clock));
+    clock_gate account_gate(.clk(clk), .enable(remaining == COMMIT), .gated_clk(commit_clock));
     always @(posedge commit_clock or negedge rst_n) begin
         if (!rst_n) account <= {16'h0010,1'b0};
         else account <= adjusted;
     end
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) remaining <= 0;
-        else if (bet || (award && category != 0)) begin
-            remaining <= 17;
+        if (!rst_n) remaining <= 3'd0;
+        else if (bet || (award && hand_type != 0)) begin
+            remaining <= TENS;
         end else if (pending) remaining <= remaining - 1'b1;
     end
 endmodule

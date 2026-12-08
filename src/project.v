@@ -49,31 +49,23 @@ module tt_um_h4kyu_video_poker #(
   wire [4:0] held_cards;
   wire [2:0] state;
   wire [15:0] balance;
-  wire [3:0] hand_category;
-  wire [3:0] result_category;
+  wire [3:0] hand_type;
   wire [11:0] result_payout;
 
   // Two accepted presses are at least twice the debounce period apart.
   // Even five worst-case 255-clock searches finish well before the next
-  // production press, so the 17-clock credit display update never overlaps.
+  // production press, so the five-clock credit display update never overlaps.
   localparam SPACED_CREDITS = DEBOUNCE_CYCLES >= 2048;
   wire [19:0] credit_digits;
-  wire [3:0] screen_category;
   poker_core #(.SPACED_CREDITS(SPACED_CREDITS)) game (
     .clk(clk), .rst_n(rst_n),
     .deal_draw_pulse(deal_draw_pulse), .hold_mask(hold_mask),
     .candidate(candidate), .prng_ready(prng_ready),
     .dealer_ready(), .dealt_mask(),
-    .screen_category(screen_category), .cards(cards), .held_cards(held_cards), .state(state),
-    .credit_digits(credit_digits), .balance(balance), .hand_category(hand_category), .result_category(result_category),
+    .hand_type(hand_type), .cards(cards), .held_cards(held_cards), .state(state),
+    .credit_digits(credit_digits), .balance(balance),
     .result_payout(result_payout), .can_deal()
   );
-
-  reg [3:0] completed_category;
-  always @(posedge clk or negedge rst_n) begin
-    if(!rst_n) completed_category <= 0;
-    else completed_category <= hand_category;
-  end
 
   // VGA
 
@@ -89,8 +81,7 @@ module tt_um_h4kyu_video_poker #(
     .balance        (balance),
     .held_cards     (held_cards),
     .state          (state),
-    .hand_category  (screen_category),
-    .result_category(result_category),
+    .hand_type      (hand_type),
     .result_payout  (result_payout),
     .clk            (clk),
     .rst_n          (rst_n),

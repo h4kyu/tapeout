@@ -19,7 +19,7 @@ module poker_native # (parameter integer DEBOUNCE_CYCLES = 5) (
     assign holds = chip.held_cards;
     assign state = chip.state;
     assign balance = chip.balance;
-    assign category = chip.result_category;
+    assign category = state == 3'd5 ? chip.hand_type : 4'd0;
     assign payout = chip.result_payout;
     assign accepted = chip.deal_draw_pulse;
 endmodule
