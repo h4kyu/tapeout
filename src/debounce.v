@@ -1,5 +1,5 @@
 module debounce #(
-    parameter integer DEBOUNCE_CYCLES = 500_000 // 20 ms
+    parameter integer DEBOUNCE_CYCLES = 500_000 // 20 ms at 25 MHz
 ) (
     input  wire button_in,
     output reg  button_out,
@@ -7,69 +7,78 @@ module debounce #(
     input  wire rst_n
 );
 
-    // Bitsize of the counter
-    localparam integer COUNTER_WIDTH = (DEBOUNCE_CYCLES > 1) ? $clog2(DEBOUNCE_CYCLES) : 1;
-    // Reload value: accept a change after DEBOUNCE_CYCLES stable clocks.
-    localparam [COUNTER_WIDTH - 1:0] COUNT_END = COUNTER_WIDTH'(DEBOUNCE_CYCLES - 1);
-
-    reg [COUNTER_WIDTH - 1:0] counter;
-
-    // in case of metastability
+    // Synchronize the external button before starting the debounce delay.
     reg button_in_sync1;
     reg button_in_sync2;
-
-    // Primitive 19-bit recurrence for the production delay. Start at zero
-    // after each bounce. The terminal word is reached after 499999 shifts.
-    localparam USE_LFSR = DEBOUNCE_CYCLES == 500000;
-    wire [COUNTER_WIDTH-1:0] next_count;
-    if (USE_LFSR) begin : production_delay
-        wire feedback = ~^(counter & 19'h40023);
-        assign next_count = {counter[17:0], feedback};
-    end else begin : binary_delay
-        assign next_count = counter - 1'b1;
-    end
-    localparam [COUNTER_WIDTH-1:0] INITIAL_COUNT = USE_LFSR ? 0 : COUNT_END;
-    localparam [COUNTER_WIDTH-1:0] TERMINAL_COUNT = USE_LFSR ? 19'h4d962 : 0;
-    if (USE_LFSR) begin
-        reg running, accept;
-        wire clear = !rst_n || !running;
-        always @(negedge clk or negedge rst_n) begin
-            if (!rst_n) begin running<=0; accept<=0; end
-            else begin
-                running <= (button_in_sync2 != button_out) && counter != TERMINAL_COUNT;
-                accept <= (button_in_sync2 != button_out) && counter == TERMINAL_COUNT;
-            end
-        end
-        always @(posedge clk or posedge clear) begin
-            if(clear) counter<=0; else counter<=next_count;
-        end
-        always @(posedge clk or negedge rst_n) begin
-            if(!rst_n) begin button_in_sync1<=0;button_in_sync2<=0;button_out<=0;end
-            else begin
-                button_in_sync1<=button_in;button_in_sync2<=button_in_sync1;
-                if(accept) button_out<=button_in_sync2;
-            end
-        end
-    end else     always @(posedge clk or negedge rst_n) begin
+    always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            counter         <= INITIAL_COUNT;
-            button_out      <= 1'b0;
             button_in_sync1 <= 1'b0;
             button_in_sync2 <= 1'b0;
         end else begin
-            // sync twice to let metastable register settle
             button_in_sync1 <= button_in;
             button_in_sync2 <= button_in_sync1;
-
-            // Count down so the terminal check is a zero comparison.
-            if (button_in_sync2 == button_out)
-                counter <= INITIAL_COUNT;
-            else if (counter == TERMINAL_COUNT) begin
-                counter <= INITIAL_COUNT;
-                button_out <= button_in_sync2;
-            end else
-                counter <= next_count;
         end
     end
 
+    wire input_changed = button_in_sync2 != button_out;
+    localparam USE_LFSR = DEBOUNCE_CYCLES == 500_000;
+
+    if (USE_LFSR) begin : production_lfsr
+        // The LFSR replaces a 19-bit decrementer. From zero it reaches
+        // LFSR_TERMINAL_STATE after 499,999 shifts.
+        localparam [18:0] LFSR_TAPS = 19'h40023;
+        localparam [18:0] LFSR_TERMINAL_STATE = 19'h4d962;
+        reg [18:0] lfsr;
+        wire feedback = ~^(lfsr & LFSR_TAPS);
+        wire at_terminal = lfsr == LFSR_TERMINAL_STATE;
+
+        reg running;
+        reg accept;
+        wire clear_lfsr = !rst_n || !running;
+
+        // accept saves the output signal for the next rising edge.
+        // LFSR clears its state immediately, but the next rising edge still
+        // uses the saved decision to update button_out.
+        always @(negedge clk or negedge rst_n) begin
+            if (!rst_n) begin
+                running <= 1'b0;
+                accept  <= 1'b0;
+            end else begin
+                running <= input_changed && !at_terminal;
+                accept  <= input_changed && at_terminal;
+            end
+        end
+
+        always @(posedge clk or posedge clear_lfsr) begin
+            if (clear_lfsr)
+                lfsr <= 19'b0;
+            else
+                lfsr <= {lfsr[17:0], feedback};
+        end
+
+        always @(posedge clk or negedge rst_n) begin
+            if (!rst_n)
+                button_out <= 1'b0;
+            else if (accept)
+                button_out <= button_in_sync2;
+        end
+    end else begin : binary_countdown
+        localparam integer COUNTER_WIDTH = (DEBOUNCE_CYCLES > 1) ? $clog2(DEBOUNCE_CYCLES) : 1;
+        localparam [COUNTER_WIDTH-1:0] RELOAD_COUNT = COUNTER_WIDTH'(DEBOUNCE_CYCLES - 1);
+        reg [COUNTER_WIDTH-1:0] counter;
+
+        always @(posedge clk or negedge rst_n) begin
+            if (!rst_n) begin
+                counter    <= RELOAD_COUNT;
+                button_out <= 1'b0;
+            end else if (!input_changed) begin
+                counter <= RELOAD_COUNT;
+            end else if (counter == 0) begin
+                counter    <= RELOAD_COUNT;
+                button_out <= button_in_sync2;
+            end else begin
+                counter <= counter - 1'b1;
+            end
+        end
+    end
 endmodule
