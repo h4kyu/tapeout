@@ -23,6 +23,7 @@ project:
     - "poker_inputs.v"
     - "poker_core.v"
     - "poker_dealer.v"
+    - "clock_gate.v"
     - "poker_evaluator.v"
     - "vga.v"
     - "font_rom.v"
