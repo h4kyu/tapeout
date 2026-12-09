@@ -53,6 +53,58 @@ For the gate-level run, provide `test/gate_level_netlist.v` from the hardened
 build and set `PDK_ROOT` to the GF180 PDK root. Wrapper gameplay tests run in
 RTL. The flattened netlist check covers defined outputs across reset.
 
+## GDS development and tapeout signoff
+
+The [GDS workflow](../.github/workflows/gds.yaml) builds a fresh layout from
+`src/` on development-branch pushes using the source list in `info.yaml`.
+The [development build script](../.github/scripts/run-development-gds.sh)
+uses the pinned LibreLane image, the existing GF180 1×1 floorplan, the 40 ns
+clock, and all nine timing corners. It inserts filler cells before detailed
+routing and still runs the Tiny Tapeout precheck and gate-level jobs on the
+generated submission. Read the timing and utilization metrics in the
+`GDS_logs` or `tt_submission` artifact. A green development run can include
+electrical warnings.
+
+Pushes to `main` replay the [signed routed checkpoint](../signoff-backup/README.md).
+The workflow's manual **checkpoint signoff** option runs that same check on a
+development branch before merge. For a tapeout update, commit the new routed
+checkpoint and its matching RTL snapshot together, then run that check on the
+candidate revision. The signoff checks retain their zero-violation requirements.
+
+### Redundancy branch observations
+
+- Fresh local builds of `f3ea649` and `0b973be` using the same original physical
+  configuration both had zero router DRC errors, but both failed full
+  signoff. The original RTL had 859 Magic DRC errors and 35 LVS mismatches.
+  The redundancy RTL had 792 Magic DRC errors and 34 LVS mismatches. The
+  saved checkpoint replayed successfully in the same Docker image.
+- Inserting fillers before detailed routing cleared the Magic DRC and LVS
+  failures and preserved power connectivity. A separate trial that also split
+  an overloaded clock buffer cleared fanout and still reported 8 setup and
+  144 slew violations. That trial stayed in scratch space.
+- Earlier [development CI results](combined-area-results.md#ci-outcomes) record
+  green jobs with negative setup slack. For example, `9547201` was green with
+  worst-case setup slack of −4.381 ns. Earlier [physical experiments](vga-area-experiment.md#display-alternatives-measured-outside-the-branch)
+  also reported slew violations. These observations explain why a GDS build
+  can be useful during development even while tapeout timing work remains.
+
+### Baseline for future RTL edits
+
+Both revisions completed the development build locally with no layout-rule
+or LVS errors. These figures use the same build configuration.
+
+| RTL revision | Mapped cell area (µm²) | Routed standard-cell utilization | Worst setup slack (ns) | Setup violations | Slew violations | Fanout violations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before cleanup, `f3ea649` | 36,185.68 | 87.62% | −1.60 | 19 | 277 | 1 |
+| Redundancy changes, `0b973be` | 35,713.71 | 88.06% | −2.68 | 22 | 209 | 1 |
+
+Use `0b973be` as the starting point for readability edits. Compare each
+revision's `synthesis-stats.txt` and `design__instance__utilization__stdcell`
+in `metrics.csv` under the same development flow. The initial cleanup
+saved 471.97 µm² of mapped cell area and added 0.44 percentage points of
+routed utilization, so track both when simplifying the code. Keep the RTL
+and gate-level tests passing as you make changes.
+
 ## VGA fixtures
 
 The five PNGs and their input schedule live in `test/sim/fixtures/vga/`.
