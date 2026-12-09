@@ -32,7 +32,7 @@ def build(debounce=5):
             "poker_evaluator.v",
             "poker_core.v",
             "vga.v",
-            "font_rom.v",
+            "font_ink.v",
             "hold_labels.v",
             "vga_footer.v",
             "hand_message.v",

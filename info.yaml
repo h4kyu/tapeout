@@ -26,7 +26,7 @@ project:
     - "clock_gate.v"
     - "poker_evaluator.v"
     - "vga.v"
-    - "font_rom.v"
+    - "font_ink.v"
     - "hold_labels.v"
     - "vga_footer.v"
     - "hand_message.v"

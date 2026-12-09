@@ -1,7 +1,7 @@
 """Generate the chip's pixel lookup from the reviewed glyph ID and row lookup.
 
     git show 5b52905:src/font_rom.v > /tmp/font-source.v
-    python3 -m sim.synthesis.font_columns /tmp/font-source.v --output ../src/font_rom.v
+    python3 -m sim.synthesis.font_columns /tmp/font-source.v --output ../src/font_ink.v
 
 Column zero is the least significant bit of the original 12-bit row.
 """
