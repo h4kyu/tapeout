@@ -11,7 +11,9 @@ def check_hand(cards):
     assert len(set(cards)) == 5, cards
     assert all(2 <= (card & 15) <= 14 for card in cards), cards
 
-
+# run all 256 seeds and all 32 hold masks.
+# check that held cards stay put, discards stay out of play, 
+# and the payout matches the Python reference.
 @cocotb.test()
 async def seed_and_hold_coverage(dut):
     if int(dut.GATE_LEVEL.value):
@@ -98,7 +100,8 @@ async def bankruptcy_and_restart_from_pins(dut):
     await sim.press_deal_draw()
     assert (await sim.wait_for_state(2)).balance == 95
 
-
+# resets the game in every non-idle state, checks that it clears immediately, 
+# and verifies a fresh deal works.
 @cocotb.test()
 async def reset_interrupts_each_round_stage(dut):
     if int(dut.GATE_LEVEL.value):
