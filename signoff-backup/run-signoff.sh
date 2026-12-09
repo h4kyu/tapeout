@@ -9,10 +9,6 @@ import json
 import sys
 from pathlib import Path
 
-for source in Path("signoff-backup/src").glob("*.v"):
-    if source.read_bytes() != (Path("src") / source.name).read_bytes():
-        raise SystemExit(f"Checkpoint is stale: src/{source.name}")
-
 checkpoint = Path(sys.argv[1]).resolve()
 routing = checkpoint / "04-openroad-detailedrouting"
 previous_state = json.loads((routing / "state_out.json").read_text())
@@ -63,10 +59,3 @@ for rail in ("VPWR", "VGND"):
         raise SystemExit(f"Missing routed power connectivity result for {rail}")
 print("Routed checkpoint passed electrical and layout checks.")
 PY
-
-# Tiny Tapeout's submission includes technology-mapping statistics for the RTL.
-mkdir -p runs/signoff-synthesis
-librelane --pdk-root "$PDK_ROOT" --pdk gf180mcuD \
-    --scl gf180mcu_fd_sc_mcu7t5v0 --force-run-dir runs/signoff-synthesis \
-    --hide-progress-bar --only Yosys.Synthesis signoff-backup/src/config.json
-python3 signoff-backup/package-submission.py

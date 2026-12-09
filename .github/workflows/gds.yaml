@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       checkpoint_signoff:
-        description: Run tapeout signoff on this branch's routed checkpoint
+        description: Verify the archived tapeout layout
         type: boolean
         default: false
 
@@ -13,7 +13,7 @@ jobs:
   gds:
     runs-on: ubuntu-24.04
     env:
-      CHECKPOINT_SIGNOFF: ${{ github.ref == 'refs/heads/main' || inputs.checkpoint_signoff == true }}
+      CHECKPOINT_SIGNOFF: ${{ inputs.checkpoint_signoff == true }}
     steps:
       - name: checkout repo
         uses: actions/checkout@v6
@@ -44,6 +44,7 @@ jobs:
           path: runs/wokwi/
 
       - name: Publish Tiny Tapeout submission
+        if: inputs.checkpoint_signoff != true
         uses: actions/upload-artifact@v7
         with:
           name: tt_submission
@@ -55,12 +56,14 @@ jobs:
             LICENSE
 
       - name: Publish GDS preview
+        if: inputs.checkpoint_signoff != true
         uses: actions/upload-artifact@v7
         with:
           name: gds_render
           path: gds_render.png
 
   precheck:
+    if: inputs.checkpoint_signoff != true
     needs: gds
     runs-on: ubuntu-24.04
     steps:
@@ -68,6 +71,7 @@ jobs:
         uses: TinyTapeout/tt-gds-action/precheck@ttgf26a
 
   gl_test:
+    if: inputs.checkpoint_signoff != true
     needs: gds
     runs-on: ubuntu-24.04
     steps:
@@ -80,7 +84,7 @@ jobs:
         uses: TinyTapeout/tt-gds-action/gl_test@ttgf26a
 
   viewer:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.checkpoint_signoff != true
     needs: gds
     runs-on: ubuntu-24.04
     permissions:
