@@ -2,7 +2,7 @@
 
 // Footer glyph requests. Uses the shared font ROM in vga.v; no ROM here.
 // Credits and result each get a row of doubled yellow glyphs.
-module vga_footer #(parameter MULTIPLE_OF_FIVE=0, parameter EXTERNAL_DIGITS=0) (
+module vga_footer #(parameter EXTERNAL_DIGITS=0) (
     input wire [19:0] credit_digits,
     input wire [2:0] state,
     input wire [11:0] payout,
@@ -88,11 +88,6 @@ module vga_footer #(parameter MULTIPLE_OF_FIVE=0, parameter EXTERNAL_DIGITS=0) (
     end
     always @(posedge display_clock or negedge rst_n) begin
         if(!rst_n) displayed_digits<=20'h00100;
-        // Production balances are multiples of five: reset=100, wager=5,
-        // every award is a multiple of five, and saturation=65535. Thus the
-        // units digit needs one stored bit (0 or 5), not four independent FFs.
-        else if(MULTIPLE_OF_FIVE)
-            displayed_digits<={next_digits[19:4],1'b0,next_digits[0],1'b0,next_digits[0]};
         else displayed_digits<=next_digits;
     end
     always @(posedge work_clock or negedge rst_n) begin
