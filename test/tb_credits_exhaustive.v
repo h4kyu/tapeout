@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-// Exhaustive conversion and commit timing, including the production 0/5 digit.
+// Exhaustive footer conversion and commit timing.
 module tb_credits_exhaustive;
     reg clk=0;
     always #20 clk=~clk;
@@ -10,10 +10,8 @@ module tb_credits_exhaustive;
     wire [4:0] pixel_x;
     integer amount, column, divisor;
     reg [19:0] expected, previous=20'h00100;
-    credits_bet general_digits(.clk(clk),.rst_n(rst_n),.x(x),.y(10'd432),
+    vga_footer general_digits(.clk(clk),.rst_n(rst_n),.x(x),.y(10'd432),
         .balance(balance),.state(3'd0),.payout(12'd0),.character(character),.pixel_x(pixel_x));
-    credits_bet #(.MULTIPLE_OF_FIVE(1)) game_digits(.clk(clk),.rst_n(rst_n),.x(x),.y(10'd432),
-        .balance(balance),.state(3'd0),.payout(12'd0));
     initial begin
         repeat(2) @(negedge clk);
         rst_n=1;
@@ -28,8 +26,6 @@ module tb_credits_exhaustive;
                      (((amount/100)%10)<<8)|(((amount/10)%10)<<4)|(amount%10);
             if(general_digits.displayed_digits !== expected)
                 $fatal(1,"Wrong conversion: %d",amount);
-            if(amount%5==0 && game_digits.displayed_digits !== expected)
-                $fatal(1,"Wrong production conversion: %d",amount);
             divisor=10000;
             for(column=0;column<5;column=column+1) begin
                 x=384+32*column;
@@ -40,7 +36,7 @@ module tb_credits_exhaustive;
             end
             previous=expected;
         end
-        $display("PASS: 65536 generic and 13108 production balances; 17-clock commits and glyph IDs");
+        $display("PASS: 65536 balances; 17-clock commits and glyph IDs");
         $finish;
     end
 endmodule

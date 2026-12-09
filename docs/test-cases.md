@@ -76,5 +76,5 @@ Each row includes a representative source line. See the
 
 | Test | What it checks | Code excerpt |
 | --- | --- | --- |
-| [`tb_credits_exhaustive`](../test/tb_credits_exhaustive.v#L25) | All 65,536 generic and 13,108 production balances. Checks digits, glyph IDs, and the 17-clock display commit. | `$fatal(1,"Credits changed before the 17th clock: %d",amount);` |
+| [`tb_credits_exhaustive`](../test/tb_credits_exhaustive.v#L23) | All 65,536 footer balance inputs. Checks digits, glyph IDs, and the 17-clock display commit. | `$fatal(1,"Credits changed before the 17th clock: %d",amount);` |
 | [`tb_wallet`](../test/tb_wallet.v#L51) | Every reachable balance and legal wager or award. Checks affordability, arithmetic, and display timing. | `$fatal(1,"balance=%d op=%d clock=%d",prior,op,elapsed);` |
