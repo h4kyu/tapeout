@@ -21,9 +21,9 @@ async def tick(dut):
 
 def check_output(dut, state, ready, context):
     actual_ready = int(dut.prng_ready.value)
-    assert actual_ready == ready, (
-        f"{context}: expected ready {ready}, got {actual_ready}"
-    )
+    assert (
+        actual_ready == ready
+    ), f"{context}: expected ready {ready}, got {actual_ready}"
     actual = int(dut.rand_num.value)
     assert actual == (state & 0x3F), (
         f"{context}: state 0x{state:02x}: "
@@ -54,7 +54,9 @@ async def test_prng(dut):
         for cycle in range(1, 3):
             await tick(dut)
             check_output(
-                dut, 0, ready=0,
+                dut,
+                0,
+                ready=0,
                 context=f"Seed 0x{seed:02x}, held in reset, cycle {cycle}",
             )
 
@@ -63,7 +65,9 @@ async def test_prng(dut):
         await Timer(1, unit="ns")
         await ReadOnly()
         check_output(
-            dut, 0, ready=0,
+            dut,
+            0,
+            ready=0,
             context=f"Seed 0x{seed:02x}, reset released before first clock",
         )
 
@@ -71,7 +75,9 @@ async def test_prng(dut):
         state = seed or 1
         await tick(dut)
         check_output(
-            dut, state, ready=1,
+            dut,
+            state,
+            ready=1,
             context=f"Seed 0x{seed:02x}, first clock seed loading (zero maps to 1)",
         )
 
@@ -82,7 +88,9 @@ async def test_prng(dut):
             state = advance(state)
             await tick(dut)
             check_output(
-                dut, state, ready=1,
+                dut,
+                state,
+                ready=1,
                 context=f"Seed 0x{seed:02x}, sequence after seed input change, cycle {cycle}",
             )
 
@@ -90,6 +98,8 @@ async def test_prng(dut):
         state = advance(state)
         await tick(dut)
         check_output(
-            dut, state, ready=1,
+            dut,
+            state,
+            ready=1,
             context=f"Seed 0x{seed:02x}, sequence beyond full period, cycle 256",
         )

@@ -35,6 +35,7 @@ from test_core import (
 @cocotb.test()
 async def test_project(dut):
     """Check defined outputs and VGA pin packing across reset."""
+
     def check_outputs():
         assert dut.uo_out.value.is_resolvable
         assert int(dut.uio_out.value) == 0
@@ -42,10 +43,16 @@ async def test_project(dut):
         if not int(dut.GATE_LEVEL.value):
             vga = dut.user_project.game_vga_renderer
             r, g, b = (int(channel.value) for channel in (vga.red, vga.green, vga.blue))
-            expected = (int(vga.hsync.value) << 7 | (b & 1) << 6
-                        | (g & 1) << 5 | (r & 1) << 4
-                        | int(vga.vsync.value) << 3 | (b >> 1) << 2
-                        | (g >> 1) << 1 | r >> 1)
+            expected = (
+                int(vga.hsync.value) << 7
+                | (b & 1) << 6
+                | (g & 1) << 5
+                | (r & 1) << 4
+                | int(vga.vsync.value) << 3
+                | (b >> 1) << 2
+                | (g >> 1) << 1
+                | r >> 1
+            )
             assert int(dut.uo_out.value) == expected
 
     clock = Clock(dut.clk, 40, unit="ns")
@@ -67,7 +74,9 @@ async def test_project(dut):
 async def integrated_rounds(dut):
     """Drive only external controls; inspect the resulting RTL game state."""
     if int(dut.GATE_LEVEL.value):
-        dut._log.info("RTL state inspection is unavailable in flattened gate-level netlists")
+        dut._log.info(
+            "RTL state inspection is unavailable in flattened gate-level netlists"
+        )
         return
 
     from test_core import hand, reference, PAYOUTS

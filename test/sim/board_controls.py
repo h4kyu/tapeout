@@ -13,7 +13,11 @@ def validate_input(event):
         if set(event) != {"control", "pressed"} or type(event["pressed"]) is not bool:
             raise ValueError("Expected a boolean button level")
     elif control == "hold":
-        if set(event) != {"control", "index"} or type(event["index"]) is not int or not 1 <= event["index"] <= 5:
+        if (
+            set(event) != {"control", "index"}
+            or type(event["index"]) is not int
+            or not 1 <= event["index"] <= 5
+        ):
             raise ValueError("Hold switch index must be between 1 and 5")
     elif control == "quit":
         if set(event) != {"control"}:
@@ -41,16 +45,20 @@ class BoardControls:
         return True
 
     def render(self):
-        switches = " ".join(f"{i+1}:{'ON' if self.sim.holds & (1 << i) else 'OFF'}" for i in range(5))
-        return "\n".join((
-            self.sim.snapshot().ascii(),
-            f"Switches: {switches}",
-            f"Deal/Draw pin: {'DOWN' if self.sim.deal_pressed else 'UP'} | "
-            f"Reset pin: {'DOWN' if self.sim.reset_active else 'UP'} | Seed input: {self.sim.seed}",
-            f"Clocks: {self.sim.cycles:,} | Accepted pulses: {self.sim.accepted_presses}",
-            f"Debounce: {self.sim.debounce_cycles:,} simulated clocks",
-            "Continuous, uncapped simulation; RTL decides how inputs affect the game.",
-        ))
+        switches = " ".join(
+            f"{i+1}:{'ON' if self.sim.holds & (1 << i) else 'OFF'}" for i in range(5)
+        )
+        return "\n".join(
+            (
+                self.sim.snapshot().ascii(),
+                f"Switches: {switches}",
+                f"Deal/Draw pin: {'DOWN' if self.sim.deal_pressed else 'UP'} | "
+                f"Reset pin: {'DOWN' if self.sim.reset_active else 'UP'} | Seed input: {self.sim.seed}",
+                f"Clocks: {self.sim.cycles:,} | Accepted pulses: {self.sim.accepted_presses}",
+                f"Debounce: {self.sim.debounce_cycles:,} simulated clocks",
+                "Continuous, uncapped simulation; RTL decides how inputs affect the game.",
+            )
+        )
 
 
 async def run_terminal(sim, keyboard, display):
@@ -84,14 +92,19 @@ async def run_terminal(sim, keyboard, display):
                 else:
                     continue
                 board.apply(event)
-                await sim.advance(1)  # Sample ordered physical edges, not a scripted action.
+                await sim.advance(
+                    1
+                )  # Sample ordered physical edges, not a scripted action.
             await sim.advance(800)
             if time.monotonic() >= next_render:
-                display.write("\x1b[H\x1b[2J" + board.render() +
-                              "\nSpace: toggle Deal/Draw DOWN/UP | R: toggle Reset DOWN/UP\n"
-                              "1-5: switches | Q: quit | Clock runs while waiting for keys\n")
+                display.write(
+                    "\x1b[H\x1b[2J"
+                    + board.render()
+                    + "\nSpace: toggle Deal/Draw DOWN/UP | R: toggle Reset DOWN/UP\n"
+                    "1-5: switches | Q: quit | Clock runs while waiting for keys\n"
+                )
                 display.flush()
-                next_render = time.monotonic() + .2
+                next_render = time.monotonic() + 0.2
     finally:
         termios.tcsetattr(fd, termios.TCSADRAIN, previous)
         display.write("\x1b[?25h\x1b[?1049l")
