@@ -12,7 +12,7 @@ async def card_faces_and_indices(dut):
         await Timer(1, unit="ns")
         return tuple(int(signal.value) for signal in (
             dut.card_active, dut.card_text_active, dut.card_character,
-            dut.card_glyph_x, dut.card_glyph_y, dut.card_red))
+            dut.card_glyph_col, dut.card_glyph_row, dut.card_red))
 
     dut.card_values.value = 0
     for slot in range(5):
