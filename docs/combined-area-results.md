@@ -152,3 +152,33 @@ pre-existing wrapper-filename and intentionally unconnected-pin warnings exclude
 The final documentation commit changes no RTL; its final branch CI outcomes are
 recorded on the delivery PR.
 
+
+## Redundancy layout follow-up
+
+- Fresh local builds of `f3ea649` and `0b973be` using the same original physical
+  configuration both had zero router DRC errors, but both failed full
+  signoff. The original RTL had 859 Magic DRC errors and 35 LVS mismatches.
+  The redundancy RTL had 792 Magic DRC errors and 34 LVS mismatches. The
+  saved checkpoint replayed successfully in the same Docker image.
+- Inserting fillers before detailed routing cleared the Magic DRC and LVS
+  failures and preserved power connectivity. A separate trial that also split
+  an overloaded clock buffer cleared fanout and still reported 8 setup and
+  144 slew violations. That trial stayed in scratch space.
+- Earlier [development CI results](#ci-outcomes) record
+  green jobs with negative setup slack. For example, `9547201` was green with
+  worst-case setup slack of −4.381 ns. Earlier [physical experiments](vga-area-experiment.md#display-alternatives-measured-outside-the-branch)
+  also reported slew violations. These observations explain why a GDS build
+  can be useful during development even while tapeout timing work remains.
+
+### Measured layouts after the filler change
+
+Both revisions completed the development build locally with no layout-rule
+or LVS errors. These figures use the same build configuration.
+
+| RTL revision | Mapped cell area (µm²) | Routed standard-cell utilization | Worst setup slack (ns) | Setup violations | Slew violations | Fanout violations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before cleanup, `f3ea649` | 36,185.68 | 87.62% | −1.60 | 19 | 277 | 1 |
+| Redundancy changes, `0b973be` | 35,713.71 | 88.06% | −2.68 | 22 | 209 | 1 |
+
+The cleanup saved 471.97 µm² of mapped cell area and increased routed
+standard-cell utilization by 0.44 percentage points in this comparison.

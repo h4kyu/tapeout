@@ -1,79 +1,29 @@
-# Individual tests
+# Test coverage map
 
-[`tb.v`](../test/tb.v) instantiates the chip and standalone RTL units.
-[`test.py`](../test/test.py) imports the chip tests. Wrapper tests drive
-external controls with [`PokerSim`](../test/sim/poker_sim.py#L132) or direct pin
-writes. Core tests inject specific card candidates. VGA tests check glyph
-requests at screen coordinates or decode RGB and sync from the external pins.
+Use this map to find the tests for a block or behavior. The
+[verification guide](testing.md) shows how to run the suites.
 
-Each row includes a representative source line. See the
-[verification guide](testing.md) for commands and setup.
+## Chip suite
 
-## Chip suite — `make`
+`make` runs the Cocotb chip tests. The wrapper tests drive external pins
+through a five-clock debounce testbench. Standalone tests also exercise
+individual RTL units and can inject specific card candidates.
 
-| Test | What it checks | Code excerpt |
+| Area | What the tests exercise | Source |
 | --- | --- | --- |
-| [`test_project`](../test/test.py#L43) | Defined VGA outputs and input-only bidirectional pins across reset. | `assert int(dut.uio_oe.value) == 0` |
-| [`integrated_rounds`](../test/test.py#L135) | Three hold patterns, bounce rejection, deterministic replay, accounting, and a second deal. | `assert initial == first_hand, "Identical reset seed and timing must replay"` |
-| [`seed_and_hold_coverage`](../test/test_gameplay.py#L56) | All 256 seeds and 32 hold masks. Checks valid unique cards, discard exclusion, latched holds, seed zero fallback, and reference payouts. | `assert result.category == category, seed` |
-| [`bankruptcy_and_restart_from_pins`](../test/test_gameplay.py#L93) | Twenty losses spend 100 credits. Further deals are blocked until reset. | `assert sim.snapshot() == result` |
-| [`reset_interrupts_each_round_stage`](../test/test_gameplay.py#L123) | Reset clears the game immediately in every non-idle round state. A fresh deal then works. | `assert idle.state == 0 and idle.balance == 100, stage` |
-| [`test_debounce`](../test/test_debounce.py#L45) | Short glitches, exact press and release acceptance edges, and asynchronous reset. | `assert int(button_out.value) == 0, "Press accepted too early"` |
-| [`test_player_inputs`](../test/test_inputs.py#L40) | Two-clock hold synchronization, one pulse per press, release rearming, and reset. | `assert sum(pulses) == 1, "A long press must produce exactly one pulse"` |
-| [`test_prng`](../test/test_prng.py#L28) | Full LFSR sequences against a Python model, plus reset, zero fallback, and reseeding. | `assert actual == (state & 0x3F), (` |
-| [`basic_deal_draw_round`](../test/test_core.py#L119) | Known deal and draw land two pair. A fast deal press waits for the five-clock credit commit. | `assert int(dut.balance.value) == 105` |
-| [`hold_switches_do_not_trigger_deal_or_draw`](../test/test_core.py#L168) | Hold switches update selection while only the button advances play. | `assert int(dut.held_cards.value) == holds` |
-| [`scoring_and_payout_through_core`](../test/test_core.py#L208) | Every category, straight window, and suit in directed hands, plus randomized full redraws. Checks payout and balance through gameplay. | `assert int(dut.result_payout.value) == payout, final_hand` |
-| [`rejection_holds_and_accounting`](../test/test_core.py#L270) | Rejects invalid and duplicate candidates, preserves held cards, and credits the award once. | `await reject_candidate(dut, initial[1])` |
-| [`dealer_candidate_codes`](../test/test_core.py#L310) | All 64 encoded card values through deal and draw. Checks rejection and exact card placement. | `assert hand(dut) == expected` |
-| [`all_hold_masks_and_random_rounds`](../test/test_core.py#L351) | Randomized directed-card rounds across all 32 masks. Checks exact slots and balances. | `assert hand(dut) == expected` |
-| [`balance_arithmetic_boundaries`](../test/test_core.py#L379) | Affordability around five credits, saturation, and the committed decimal digits. | `assert int(dut.can_deal.value) == (starting_balance >= 5)` |
-| [`ten_card_round_rejection_and_reuse`](../test/test_core.py#L420) | Ten unique cards in one round, rejection of repeats, and reuse in a new round. | `await reject_candidate(dut, duplicate)` |
-| [`bankruptcy_overflow_and_reset`](../test/test_core.py#L450) | Forced bankruptcy, saturation at 65,535, and reset recovery. | `assert int(dut.balance.value) == 65535` |
-| [`font_character_mapping`](../test/test_font.py#L9) | All glyph addresses, blank rows, reference glyphs, and the font digest. | `assert glyphs[1] == glyphs[25]` |
-| [`hold_label_geometry`](../test/test_hold.py#L34) | HOLD glyph coordinates and visibility for each card and all masks. | `assert int(dut.hold_text_active.value) == bool(mask & (1 << card))` |
-| [`credits_bet_readout`](../test/test_status.py#L60) | Five credit digits, footer glyphs, conversion as the balance changes, and reset. | `assert int(dut.status_unit.displayed_digits.value) == 0x65535` |
-| [`hand_message_requests`](../test/test_hand_message.py#L8) | Hand-name lookup addresses, placement, state-dependent color, and blank cases. | `assert int(dut.message_yellow.value) == (state != 2)` |
-| [`win_banner_requests`](../test/test_win.py#L44) | WIN and GAME OVER glyphs, result gating, and payout filtering. | `assert (await pixel(320,448))[0] == int(payout in PAYOUTS)` |
-| [`card_faces_and_indices`](../test/test_cards.py#L37) | Card bounds, centered rank and suit glyphs, color flags, and blank cards. | `assert await sample(left + 52, 352) == (1, 1, 37 + suit, 0, 0, red)` |
+| Gameplay from the pins | Deal, hold, draw, deterministic replay, reset in each round stage, and bankruptcy. Covers all 256 seed inputs and all 32 hold masks using eight seeds per mask. Checks cards and payouts against a Python reference. | [Chip tests](../test/test.py), [gameplay](../test/test_gameplay.py) |
+| Input and randomness | Switch synchronization, press and release debounce, short glitches, reset, and PRNG sequences including zero-seed fallback. | [Inputs](../test/test_inputs.py), [debounce](../test/test_debounce.py), [PRNG](../test/test_prng.py) |
+| Poker core | Directed and randomized hands, each category, invalid and duplicate cards, discard exclusion, held card positions, payout, and balance limits. | [Core tests](../test/test_core.py) |
+| VGA element logic | Card geometry, held labels, credit digits, hand names and colors, and the WIN / GAME OVER footer. | [Cards](../test/test_cards.py), [holds](../test/test_hold.py), [credits](../test/test_status.py), [hand names](../test/test_hand_message.py), [results](../test/test_win.py) |
+| Font lookup | Every glyph ID and coordinate, blank regions, reference glyphs, and font digest. | [Font tests](../test/test_font.py) |
 
-## Auxiliary Cocotb — `make test-sim`
+## Simulator and exhaustive suites
 
-| Test | What it checks | Code excerpt |
+`make test-sim` runs host tests, auxiliary Cocotb tests, and Verilog sweeps.
+
+| Area | What the tests exercise | Source |
 | --- | --- | --- |
-| [`native_matches_cocotb`](../test/sim/tests/test_native_equivalence.py#L56) | Icarus and Verilator agree on game state and VGA pin traces, including a frame after replacing all five cards. | `assert rgb(rgba) == capture.latest.rgb` |
-| [`batched_clock_matches_pixel_driver`](../test/sim/tests/test_native_equivalence.py#L94) | Batched and Python-stepped clocks produce the same snapshots, pin order, and cycle totals. | `assert actual == reference, "Batched clocks changed gameplay or captured pixel order"` |
-| [`renderer_matches_golden_frames`](../test/sim/tests/test_native_equivalence.py#L110) | Icarus pin capture matches all five golden images and their input schedule. | `check_fixtures(images, records)` |
-| [`terminal_commands`](../test/sim/tests/test_terminal.py#L27) | Scripted terminal commands play a round. Invalid commands leave state and cycle count intact. | `assert sim.snapshot() == before` |
-| [`game_screen_and_button_profiles`](../test/sim/tests/test_terminal.py#L84) | Screen text, debounce profiles, accepted presses, reset, and exit keys. | `assert "rejected by debounce" in screen.render()` |
-| [`physical_hold_switches`](../test/sim/tests/test_terminal.py#L141) | Physical switch positions and latched holds across gameplay and reset. | `assert snapshot.holds == held` |
-| [`raw_board_controls`](../test/sim/tests/test_terminal.py#L211) | Live controls change pin levels without clocking scripted actions. Reset preserves physical inputs. | `assert sim.cycles == cycles, "Live controls must not clock scripted actions"` |
-
-## Host tests — `make test-sim`
-
-| Test | What it checks | Code excerpt |
-| --- | --- | --- |
-| [`test_native_decoder_matches_reference_and_rejects_bad_sync`](../test/sim/tests/test_native.py#L34) | Native and Python VGA decoders agree on capture, malformed sync, blanking, and reset. | `assert rgb(bytes(buffer)) == reference.latest.rgb` |
-| [`test_production_debounce_and_large_advance`](../test/sim/tests/test_native.py#L76) | Production 500,000-clock press and release boundaries through a deal and draw. | `assert sim.accepted_presses == 1 and sim.snapshot().state == 1` |
-| [`test_hold_labels_persist_after_draw_and_clear_next_round`](../test/sim/tests/test_native.py#L141) | HOLD pixels match selected slots and persist after draw until the next deal. | `assert sim.snapshot().holds == 0b00101` |
-| [`test_credits_track_game_balance_and_wager_label_is_blank`](../test/sim/tests/test_native.py#L178) | Credit pixels follow the balance. The wager region stays blank. | `assert dealt_bet == bet` |
-| [`test_hand_message_live_white_final_yellow_and_blank_reset`](../test/sim/tests/test_native.py#L226) | Hand names render white live, yellow at result, and blank on reset. | `assert after == bytes(expected)` |
-| [`test_footer_result_shows_win_or_game_over_without_panel`](../test/sim/tests/test_native.py#L269) | Winning and losing footers render without changing the held-all cards or restoring the payout panel. | `assert region(after,0,261,640,154) == region(before,0,261,640,154)` |
-| [`test_centered_card_glyphs_use_suit_colors`](../test/sim/tests/test_native.py#L313) | Blank reset cards, centered glyph ink, suit colors, and blank corners. | `assert {glyph[j:j+4] for j in range(0, len(glyph), 4)} == {white, ink}` |
-| [`test_renderer_golden_frames`](../test/sim/tests/test_native.py#L322) | Verilator reproduces the five golden images and input schedule. | `check_fixtures(*asyncio.run(native_replay()))` |
-| [`test_external_sync_capture_pixel_alignment_and_palette`](../test/sim/tests/test_vga_tools.py#L34) | Synthetic VGA raster checks pixel alignment, channel levels, and reset. | `assert len(capture.latest.rgb) == 640 * 480 * 3` |
-| [`test_stub_unknown_pins_and_bad_blanking`](../test/sim/tests/test_vga_tools.py#L49) | Idle sync, unresolved pins, and colored blanking diagnostics. | `assert capture.errors == 1 and "X/Z" in capture.status` |
-| [`test_wrong_sync_width_is_rejected`](../test/sim/tests/test_vga_tools.py#L65) | Invalid horizontal sync pulse breaks alignment. | `assert capture.errors and capture.x is None` |
-| [`test_short_vertical_sync_is_rejected`](../test/sim/tests/test_vga_tools.py#L75) | Short vertical sync pulse produces a diagnostic. | `assert capture.y is None and "VSYNC width" in capture.status` |
-| [`test_png_encoding`](../test/sim/tests/test_vga_tools.py#L92) | PNG signature, checksums, and decompressed RGB bytes. | `assert decoded == b"\0" + rgb` |
-| [`test_viewer_transport_and_command_validation`](../test/sim/tests/test_vga_tools.py#L109) | Browser endpoints, valid input queuing, and rejection of invalid commands. | `assert state.inputs.get_nowait() == {"control": "hold", "index": 1}` |
-| [`test_raw_frames_png_download_and_occupied_port`](../test/sim/tests/test_vga_tools.py#L132) | Raw and PNG responses, frame polling, and occupied-port fallback. | `assert response.read() == rgba` |
-| [`test_physical_input_validation_and_no_game_state_policy`](../test/sim/tests/test_vga_tools.py#L163) | Input validation and independent button, reset, and switch levels using fake pins. | `assert sim.reset_active and sim.deal_pressed and sim.holds == 2` |
-| [`test_terminal_keeps_clocking_between_manual_level_changes`](../test/sim/tests/test_vga_tools.py#L229) | A pseudo-terminal keeps the simulation clock running and restores terminal settings. | `assert restored == previous` |
-
-## Verilog sweeps — `make test-sim`
-
-| Test | What it checks | Code excerpt |
-| --- | --- | --- |
-| [`tb_credits_exhaustive`](../test/tb_credits_exhaustive.v#L23) | All 65,536 footer balance inputs. Checks digits, glyph IDs, and the 17-clock display commit. | `$fatal(1,"Credits changed before the 17th clock: %d",amount);` |
-| [`tb_wallet`](../test/tb_wallet.v#L51) | Every reachable balance and legal wager or award. Checks affordability, arithmetic, and display timing. | `$fatal(1,"balance=%d op=%d clock=%d",prior,op,elapsed);` |
+| Cross-simulator replay | Icarus and Verilator agree on game state, pin traces, and completed frames. Batched clocks match single-clock advancement. | [Equivalence tests](../test/sim/tests/test_native_equivalence.py) |
+| VGA output and transport | Both simulators match the five golden frames. Checks also cover production debounce, reset during capture, malformed sync, blanking, PNG encoding, and viewer input and frame endpoints. | [Native tests](../test/sim/tests/test_native.py), [viewer tools](../test/sim/tests/test_vga_tools.py), [golden frame helper](../test/sim/tests/vga_golden.py) |
+| Terminal and controls | Scripted rounds and button profiles, physical switch positions, raw pin levels, and clock advancement between live inputs. | [Terminal tests](../test/sim/tests/test_terminal.py), [viewer tools](../test/sim/tests/test_vga_tools.py) |
+| Arithmetic sweeps | All 65,536 generic footer balance inputs. The production wallet sweep covers 13,108 reachable balances and every legal wager and award, including display update timing and reset. | [Footer sweep](../test/tb_credits_exhaustive.v), [wallet sweep](../test/tb_wallet.v) |
