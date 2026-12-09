@@ -1,4 +1,5 @@
 """Native and batched clock drivers must match the reference Cocotb driver."""
+
 import cocotb
 from sim.poker_sim import PokerSim
 from sim.vga_capture import VGACapture, FRAME_CLOCKS
@@ -19,24 +20,24 @@ async def native_matches_cocotb(dut):
             result = await getattr(sim, method)(*args)
             results.append((result, sim.snapshot(), sim.cycles, sim.accepted_presses))
         assert results[0] == results[1], (method, args, results)
-        assert observed[0] == observed[1], (method, args, 'pin trace mismatch')
+        assert observed[0] == observed[1], (method, args, "pin trace mismatch")
         for trace in observed:
             trace.clear()
 
     try:
-        await both('reset', 42)
-        await both('press_deal_draw', 'short')
+        await both("reset", 42)
+        await both("press_deal_draw", "short")
         assert native.accepted_presses == 0
-        await both('press_deal_draw', 'bounce')
-        await both('wait_for_state', 2)
-        await both('set_holds', 1, 3)
-        await both('press_deal_draw', 'clean')
-        await both('wait_for_state', 5)
-        await both('press_deal_draw', 'long')
-        await both('wait_for_state', 2)
-        await both('set_holds')
-        await both('press_deal_draw')
-        await both('wait_for_state', 5)
+        await both("press_deal_draw", "bounce")
+        await both("wait_for_state", 2)
+        await both("set_holds", 1, 3)
+        await both("press_deal_draw", "clean")
+        await both("wait_for_state", 5)
+        await both("press_deal_draw", "long")
+        await both("wait_for_state", 2)
+        await both("set_holds")
+        await both("press_deal_draw")
+        await both("wait_for_state", 5)
         # Capture a settled result after replacing all five cards.
         # No Python pin transfer for native frame capture. Cocotb reference
         # decodes every external sample independently into an RGB image.
@@ -60,7 +61,8 @@ async def native_matches_cocotb(dut):
         await native.reset(42)
         assert capture.latest is None and not native.driver.metrics().ready
     finally:
-        reference.close(); native.close()
+        reference.close()
+        native.close()
 
 
 @cocotb.test()
@@ -91,7 +93,9 @@ async def batched_clock_matches_pixel_driver(dut):
 
     reference = await play(False)
     actual = await play(True)
-    assert actual == reference, "Batched clocks changed gameplay or captured pixel order"
+    assert (
+        actual == reference
+    ), "Batched clocks changed gameplay or captured pixel order"
 
 
 @cocotb.test()

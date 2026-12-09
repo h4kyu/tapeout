@@ -3,11 +3,17 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-
 STATES = ("IDLE", "DEALING", "HOLD", "DRAWING", "EVALUATE", "RESULT")
 CATEGORIES = (
-    "No qualifying hand", "Jacks or better", "Two pair", "Three of a kind",
-    "Straight", "Flush", "Full house", "Four of a kind", "Straight flush",
+    "No qualifying hand",
+    "Jacks or better",
+    "Two pair",
+    "Three of a kind",
+    "Straight",
+    "Flush",
+    "Full house",
+    "Four of a kind",
+    "Straight flush",
     "Royal flush",
 )
 
@@ -34,7 +40,8 @@ class Snapshot:
             f"VIDEO POKER | Balance: {self.balance} | {STATES[self.state]}",
             "Card    " + " ".join(f"{i:^6}" for i in range(1, 6)),
             "        " + " ".join(f"{'[' + card_text(c) + ']':^6}" for c in self.cards),
-            "Hold    " + " ".join(f"{'*' if self.holds & (1 << i) else '':^6}" for i in range(5)),
+            "Hold    "
+            + " ".join(f"{'*' if self.holds & (1 << i) else '':^6}" for i in range(5)),
         ]
         if self.state == 5:
             lines.append(f"Result: {CATEGORIES[self.category]} | Payout: {self.payout}")
@@ -71,6 +78,7 @@ class CocotbDriver:
 
     async def advance(self, cycles=1):
         from cocotb.triggers import RisingEdge, Timer
+
         if self.batch_clocks:
             if cycles <= 0:
                 return
@@ -147,6 +155,7 @@ class PokerSim:
     @classmethod
     def native(cls, debounce_cycles=5, decode=True):
         from sim.native_sim import NativeDriver
+
         return cls(driver=NativeDriver(debounce_cycles, decode))
 
     @property
@@ -246,8 +255,14 @@ class PokerSim:
             for _ in range(3):
                 await level(True, 1)
                 await level(False, 1)
-        await level(True, max(1, self.debounce_cycles // 2) if profile == "short"
-                    else interval + (512 if profile == "long" else 0))
+        await level(
+            True,
+            (
+                max(1, self.debounce_cycles // 2)
+                if profile == "short"
+                else interval + (512 if profile == "long" else 0)
+            ),
+        )
         if profile == "bounce":
             for _ in range(3):
                 await level(False, 1)

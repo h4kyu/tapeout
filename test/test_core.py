@@ -1,4 +1,5 @@
 """Game tests supply candidates directly: no LFSR implementation or dependency."""
+
 from collections import Counter
 from itertools import permutations
 import random
@@ -103,7 +104,9 @@ async def reject_candidate(dut, card):
     before = hand(dut)
     await offer(dut, card)
     assert hand(dut) == before, f"Rejected candidate {card:#04x} changed the hand"
-    assert int(dut.dealer_ready.value) == 1, f"Dealer stopped requesting cards after {card:#04x}"
+    assert (
+        int(dut.dealer_ready.value) == 1
+    ), f"Dealer stopped requesting cards after {card:#04x}"
 
 
 async def deal(dut, cards, holds=0):
@@ -204,6 +207,8 @@ async def hold_switches_do_not_trigger_deal_or_draw(dut):
     assert int(dut.balance.value) == 95
 
 
+# feed known and random 5 card hands to verify scoring and payout,
+# crosscheck against known score and PAYOUT table.
 @cocotb.test()
 async def scoring_and_payout_through_core(dut):
     """Drive the production dealer and evaluator with controlled candidates."""
@@ -266,6 +271,8 @@ async def scoring_and_payout_through_core(dut):
         await check_round(initial, reference(draw), draw)
 
 
+# check card rejection, change the hold switches after Draw starts
+# and verify the original holds still apply.
 @cocotb.test()
 async def rejection_holds_and_accounting(dut):
     dut = dut.core_unit
@@ -306,6 +313,7 @@ async def rejection_holds_and_accounting(dut):
     assert int(dut.hand_type.value) == 9
 
 
+# test dealer candidate validity for all 6-bit card codes
 @cocotb.test()
 async def dealer_candidate_codes(dut):
     """Check all 64 candidate codes through the dealer's card interface."""
@@ -335,7 +343,9 @@ async def dealer_candidate_codes(dut):
         await wait_state(dut, 2)
         assert hand(dut) == initial
 
-        await press_deal_draw(dut)  # Replace all five while excluding the initial cards.
+        await press_deal_draw(
+            dut
+        )  # Replace all five while excluding the initial cards.
         for rejected in initial + invalid_codes:
             await reject_candidate(dut, rejected)
         for slot, card in enumerate(replacements):
@@ -375,6 +385,8 @@ async def all_hold_masks_and_random_rounds(dut):
         assert int(dut.balance.value) == expected_balance + PAYOUTS[category]
 
 
+# zero blocks a deal, five buys a deal, awards saturate correctly,
+# and committed display digits match the balance.
 @cocotb.test()
 async def balance_arithmetic_boundaries(dut):
     """Check reachable credit boundaries and the decimal display commit."""

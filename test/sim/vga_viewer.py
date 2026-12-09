@@ -86,7 +86,9 @@ def start_server(state, port=8765):
                     body, rgba = state.png, state.rgba
                 if body is None and rgba is not None:
                     rgb = bytearray(640 * 480 * 3)
-                    rgb[0::3] = rgba[0::4]; rgb[1::3] = rgba[1::4]; rgb[2::3] = rgba[2::4]
+                    rgb[0::3] = rgba[0::4]
+                    rgb[1::3] = rgba[1::4]
+                    rgb[2::3] = rgba[2::4]
                     body = png_bytes(rgb)
                 self.reply(200 if body else 204, "image/png", body or b"")
             else:
@@ -112,8 +114,10 @@ def start_server(state, port=8765):
         server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     except OSError as error:
         if error.errno == errno.EADDRINUSE:
-            raise RuntimeError(f"VGA port {port} is already in use. Stop the previous viewer with Q "
-                               f"(or resume it with fg if suspended), or run VGA_PORT={port + 1} make play-vga.") from None
+            raise RuntimeError(
+                f"VGA port {port} is already in use. Stop the previous viewer with Q "
+                f"(or resume it with fg if suspended), or run VGA_PORT={port + 1} make play-vga."
+            ) from None
         raise
     server.daemon_threads = True
     Thread(target=server.serve_forever, daemon=True).start()
