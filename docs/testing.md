@@ -56,7 +56,7 @@ RTL. The flattened netlist check covers defined outputs across reset.
 ## GDS development and tapeout signoff
 
 The [GDS workflow](../.github/workflows/gds.yaml) builds a fresh layout from
-`src/` on development-branch pushes using the source list in `info.yaml`.
+`src/` on pushes, including pushes to `main` using the source list in `info.yaml`.
 The [development build script](../.github/scripts/run-development-gds.sh)
 uses the pinned LibreLane image, the existing GF180 1×1 floorplan, the 40 ns
 clock, and all nine timing corners. It inserts filler cells before detailed
@@ -65,11 +65,15 @@ generated submission. Read the timing and utilization metrics in the
 `GDS_logs` or `tt_submission` artifact. A green development run can include
 electrical warnings.
 
-Pushes to `main` replay the [signed routed checkpoint](../signoff-backup/README.md).
-The workflow's manual **checkpoint signoff** option runs that same check on a
-development branch before merge. For a tapeout update, commit the new routed
-checkpoint and its matching RTL snapshot together, then run that check on the
-candidate revision. The signoff checks retain their zero-violation requirements.
+Use the workflow's manual **checkpoint signoff** option to replay the
+[archived tapeout layout](../signoff-backup/README.md). This mode checks the
+archived layout and publishes logs. Current `src/` can evolve independently.
+To publish the GDS viewer for a fresh build, manually run the workflow on
+`main` with **checkpoint signoff** disabled.
+
+Before submitting a new fabrication candidate, run full physical signoff and
+archive the routed layout with its matching RTL and reports. The manual
+checkpoint replay retains its zero-violation requirements.
 
 ### Redundancy branch observations
 
