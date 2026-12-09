@@ -383,7 +383,7 @@ async def balance_arithmetic_boundaries(dut):
     async def seed_balance(amount):
         # Seed the committed decimal digits, whose units digit is either 0 or 5.
         digits = int(str(amount), 16)
-        dut.decimal_account.wallet.account.value = ((digits >> 4) << 1) | (digits & 1)
+        dut.wallet.account.value = ((digits >> 4) << 1) | (digits & 1)
         await Timer(1, unit="ns")
 
     for starting_balance in [0, 5, 10, 65535]:

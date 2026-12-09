@@ -49,7 +49,6 @@ module poker_core #(parameter SPACED_CREDITS=0) (
         end
     endgenerate
 
-    // The dealer emits one scoring step for each held or newly accepted card.
     wire [2:0] slot;
     wire slot_ready;
     wire [5:0] slot_card;
@@ -63,7 +62,7 @@ module poker_core #(parameter SPACED_CREDITS=0) (
         .slot(slot), .slot_ready(slot_ready), .slot_card(slot_card)
     );
 
-    // The evaluator has scored all five slots in HOLD, EVALUATE, and RESULT.
+    // score ready slots, valid for HOLD, EVALUATE, and RESULT.
     wire [11:0] award_amount;
     poker_stream_evaluator evaluator (
         .clk(clk), .slot_ready(slot_ready), .slot(slot), .slot_card(slot_card),
@@ -71,19 +70,12 @@ module poker_core #(parameter SPACED_CREDITS=0) (
     );
     assign result_payout = (state == RESULT) ? award_amount : 12'd0;
 
-    // Keep the wallet instance under the decimal account hierarchy.
-    generate
-        begin : decimal_account
-            wire [15:0] observed_balance;
-            poker_wallet wallet (
-                .clk(clk), .rst_n(rst_n), .bet(start_deal),
-                .award(state == EVALUATE), .hand_type(hand_type), .result(state == RESULT),
-                .funded(funded), .balance(observed_balance), .displayed(credit_digits),
-                .pending(wallet_pending)
-            );
-            assign balance = observed_balance;
-        end
-    endgenerate
+    poker_wallet wallet (
+        .clk(clk), .rst_n(rst_n), .bet(start_deal),
+        .award(state == EVALUATE), .hand_type(hand_type), .result(state == RESULT),
+        .funded(funded), .balance(balance), .displayed(credit_digits),
+        .pending(wallet_pending)
+    );
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -113,9 +105,9 @@ module poker_core #(parameter SPACED_CREDITS=0) (
     end
 endmodule
 
-// Keep the committed balance in the same decimal representation used on screen.
-// An action takes effect immediately for gameplay. The displayed amount
-// commits as a unit five clocks later.
+// Keep the committed balance as BCD.
+// An action takes effect immediately for gameplay. 
+// The displayed amount commits as a unit five clocks later.
 module poker_wallet(
     input wire clk, rst_n, bet, award,
     input wire [3:0] hand_type, input wire result,
@@ -134,6 +126,7 @@ module poker_wallet(
     wire spend = operation == 10;
     wire units = spend || operation == 1 || operation == 3 ||
                  operation == 6 || operation == 7;
+                 
     // Returns the requested decimal digit of the payout defined in poker_payout.
     function automatic [3:0] award_digit(input [3:0] award_code, input [2:0] digit_step);
         begin

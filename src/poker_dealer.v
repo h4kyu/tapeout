@@ -18,7 +18,8 @@ module poker_dealer (
     output wire slot_ready,
     output wire [5:0] slot_card
 );
-
+    
+    // Decide whether the current slot can advance
     // A held slot advances on its own. An open slot needs a usable candidate.
     wire busy = (core_state == 3'd1 || core_state == 3'd3) && !done;
     wire skip = core_held[slot];
@@ -49,8 +50,7 @@ module poker_dealer (
     end
 
     wire start_operation = start && !busy;
-    // Snapshot the original hand on draw entry. Cards stay stable for the
-    // entire high phase because the first draw slot advances on a later edge.
+    // Snapshot the original hand on draw entry.
     stable_bank initial_hand_snapshot (
         .clk(clk), .enable(start_operation && draw_mode),
         .data(cards), .value(original_cards)
@@ -93,8 +93,7 @@ module poker_dealer (
     end
 endmodule
 
-// Pulse-open storage for a bank whose D input is stable for the entire armed
-// high phase. The low-phase enable latch prevents late high-phase pulses.
+// saves a 30-bit snapshot of the original hand when a draw starts.
 // Caller must prove input stability; this is not a general flip-flop replacement.
 module stable_bank (
     input wire clk, input wire enable, input wire [29:0] data,
