@@ -30,8 +30,7 @@ for name,ins,outs in specs:
  # The historical baseline has a row lookup and the old footer name.
  reference_name={'vga_footer':'credits_bet','font_ink':'font_rom'}.get(name,name)
  old=(args.reference_dir/'src'/f'{reference_name}.v').read_text() if args.reference_dir else subprocess.check_output(['git','show',f'{args.reference}:src/{reference_name}.v'],cwd=root).decode()
- candidate_file='font_rom' if name=='font_ink' else name
- new=(root/f'src/{candidate_file}.v').read_text()
+ new=(root/f'src/{name}.v').read_text()
  if name=='vga_footer':
   for which,text in [('old',old),('new',new)]:
    start=text.index('    // Serial double-dabble');end=text.index('    function [5:0] credits_character') if which=='old' else text.index('    wire [19:0] digits =')
