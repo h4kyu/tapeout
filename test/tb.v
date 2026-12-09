@@ -65,13 +65,15 @@ module tb ();
   end
 `endif
 
-  // Standalone combinational font lookup, also tested in gate-level runs.
+  // Exercise the chip's single-pixel font lookup in RTL and gate-level tests.
   reg [5:0] font_glyph_id = 0;
   reg [3:0] font_glyph_row = 0;
-  wire [11:0] font_pixels;
+  reg [3:0] font_glyph_col = 0;
+  wire font_ink_pixel;
 
-  font_rom font_unit (
-      .glyph_id(font_glyph_id), .glyph_row(font_glyph_row), .pixels(font_pixels)
+  font_ink font_unit (
+      .glyph_id(font_glyph_id), .glyph_row(font_glyph_row),
+      .glyph_col(font_glyph_col), .ink(font_ink_pixel)
   );
 
   // Standalone HOLD-label geometry, with no font ROM inside the label module.
@@ -119,7 +121,6 @@ module tb ();
   wire [3:0] message_text_column;
   wire [3:0] message_glyph_x;
   wire [3:0] message_glyph_y;
-  wire [5:0] message_character;
 
   hand_message message_unit (
       .x(message_x), .y(message_y), .state(message_state),
@@ -127,10 +128,6 @@ module tb ();
       .text_active(message_active), .yellow(message_yellow),
       .text_row(message_text_row), .text_column(message_text_column),
       .glyph_x(message_glyph_x), .glyph_y(message_glyph_y)
-  );
-  payout_characters message_words (
-      .numbers(1'b0), .text_row(message_text_row), .column(message_text_column),
-      .character(message_character)
   );
 
   reg [9:0] card_x;

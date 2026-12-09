@@ -6,8 +6,8 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(CURDIR)/../src
-PROJECT_SOURCES = project.v debounce.v poker_inputs.v prng.v poker_dealer.v clock_gate.v poker_evaluator.v poker_core.v vga.v font_rom.v payout_table.v hold_labels.v vga_footer.v payout_characters.v hand_message.v card_faces.v
-UNIT_TEST_SOURCES = debounce.v poker_inputs.v prng.v poker_dealer.v clock_gate.v poker_evaluator.v poker_core.v font_rom.v hold_labels.v vga_footer.v payout_characters.v hand_message.v card_faces.v
+PROJECT_SOURCES = project.v debounce.v poker_inputs.v prng.v poker_dealer.v clock_gate.v poker_evaluator.v poker_core.v vga.v font_rom.v hold_labels.v vga_footer.v hand_message.v card_faces.v
+UNIT_TEST_SOURCES = debounce.v poker_inputs.v prng.v poker_dealer.v clock_gate.v poker_evaluator.v poker_core.v font_rom.v hold_labels.v vga_footer.v hand_message.v card_faces.v
 
 ifneq ($(GATES),yes)
 

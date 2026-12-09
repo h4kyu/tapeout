@@ -30,11 +30,11 @@ Each row includes a representative source line. See the
 | [`balance_arithmetic_boundaries`](../test/test_core.py#L379) | Affordability around five credits, saturation, and the committed decimal digits. | `assert int(dut.can_deal.value) == (starting_balance >= 5)` |
 | [`ten_card_round_rejection_and_reuse`](../test/test_core.py#L420) | Ten unique cards in one round, rejection of repeats, and reuse in a new round. | `await reject_candidate(dut, duplicate)` |
 | [`bankruptcy_overflow_and_reset`](../test/test_core.py#L450) | Forced bankruptcy, saturation at 65,535, and reset recovery. | `assert int(dut.balance.value) == 65535` |
-| [`font_character_mapping`](../test/test_font.py#L29) | All glyph addresses, blank rows, reference glyphs, and the font digest. | `assert len(set(glyphs.values())) == 40, "Supported glyphs must be distinct"` |
+| [`font_character_mapping`](../test/test_font.py#L9) | All glyph addresses, blank rows, reference glyphs, and the font digest. | `assert glyphs[1] == glyphs[25]` |
 | [`payout_sheet_text`](../test/test_payout.py#L17) | The former payout-sheet area renders solid green. | `assert capture.latest.rgb[:196*640*3] == bytes((0,170,0))*(196*640)` |
 | [`hold_label_geometry`](../test/test_hold.py#L34) | HOLD glyph coordinates and visibility for each card and all masks. | `assert int(dut.hold_text_active.value) == bool(mask & (1 << card))` |
 | [`credits_bet_readout`](../test/test_status.py#L60) | Five credit digits, footer glyphs, conversion as the balance changes, and reset. | `assert int(dut.status_unit.displayed_digits.value) == 0x65535` |
-| [`hand_message_requests`](../test/test_hand_message.py#L34) | Hand-name glyphs, placement, state-dependent color, and blank cases. | `assert int(dut.message_yellow.value) == (state != 2)` |
+| [`hand_message_requests`](../test/test_hand_message.py#L8) | Hand-name lookup addresses, placement, state-dependent color, and blank cases. | `assert int(dut.message_yellow.value) == (state != 2)` |
 | [`win_banner_requests`](../test/test_win.py#L44) | WIN and GAME OVER glyphs, result gating, and payout filtering. | `assert (await pixel(320,448))[0] == int(payout in PAYOUTS)` |
 | [`card_faces_and_indices`](../test/test_cards.py#L37) | Card bounds, centered rank and suit glyphs, color flags, and blank cards. | `assert await sample(left + 52, 352) == (1, 1, 37 + suit, 0, 0, red)` |
 

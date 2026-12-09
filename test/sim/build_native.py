@@ -19,7 +19,7 @@ def build(debounce=5):
             raise RuntimeError(f'Missing {tool}: VGA playback and capture require Verilator, g++, and make')
     sources = [TEST_ROOT.parent / 'src' / name for name in (
         'project.v', 'debounce.v', 'poker_inputs.v', 'prng.v', 'poker_dealer.v', 'clock_gate.v',
-        'poker_evaluator.v', 'poker_core.v', 'vga.v', 'font_rom.v', 'payout_table.v', 'hold_labels.v', 'vga_footer.v', 'payout_characters.v', 'hand_message.v', 'card_faces.v')]
+        'poker_evaluator.v', 'poker_core.v', 'vga.v', 'font_rom.v', 'hold_labels.v', 'vga_footer.v', 'hand_message.v', 'card_faces.v')]
     sources += sorted((SIM_ROOT / 'native').glob('*'))
     # Gated-clock models benefit from cross-module and link-time optimization.
     flags = ['--timescale', '1ns/1ns', '-O3', '--flatten', '-CFLAGS', '-O3 -fPIC -flto -fno-semantic-interposition', '-LDFLAGS', '-shared -flto',

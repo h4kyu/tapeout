@@ -1,4 +1,4 @@
-"""All hand names, centered geometry, state visibility, and white/yellow stages."""
+"""Hand-name placement, lookup addresses, state visibility, and color."""
 
 import cocotb
 from cocotb.triggers import Timer
@@ -11,13 +11,13 @@ async def hand_message_requests(dut):
         5: "FLUSH", 6: "FULL HOUSE", 7: "FOUR OF A KIND", 8: "STRAIGHT FLUSH",
         9: "ROYAL FLUSH",
     }
-    characters = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
     async def pixel(x, y):
         dut.message_x.value = x
         dut.message_y.value = y
         await Timer(1, unit="ns")
-        return (int(dut.message_active.value), int(dut.message_character.value),
+        return (int(dut.message_active.value), int(dut.message_text_row.value),
+                int(dut.message_text_column.value),
                 int(dut.message_glyph_x.value), int(dut.message_glyph_y.value))
 
     for state in (2, 4, 5):
@@ -28,9 +28,9 @@ async def hand_message_requests(dut):
             dut.message_live_category.value = category if state != 5 else 0
             dut.message_result_category.value = category if state == 5 else 0
             left = 320 - len(name) * 8
-            for column, character in enumerate(name):
+            for column in range(len(name)):
                 assert await pixel(left + column * 16, 220) == (
-                    1, characters.index(character), 0, 4)
+                    1, 9 - category, column, 0, 4)
                 assert int(dut.message_yellow.value) == (state != 2)
             for x, y in ((left - 1, 216), (left + len(name) * 16, 216),
                          (left, 215), (left, 228)):
@@ -41,8 +41,7 @@ async def hand_message_requests(dut):
     dut.message_live_category.value = 1
     for y in range(12):
         for x in range(12):
-            assert await pixel(200 + x, 216 + y) == (1, characters.index('J'),
-                                                   x, y)
+            assert await pixel(200 + x, 216 + y) == (1, 8, 0, x, y)
 
     for state in (0, 1, 3, 6, 7):
         dut.message_state.value = state
