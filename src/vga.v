@@ -64,7 +64,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire [4:0] footer_pixel_x;
     wire [4:0] footer_pixel_y;
 
-    credits_bet #(.MULTIPLE_OF_FIVE(1), .EXTERNAL_DIGITS(EXTERNAL_DIGITS)) footer (
+    vga_footer #(.MULTIPLE_OF_FIVE(1), .EXTERNAL_DIGITS(EXTERNAL_DIGITS)) footer (
         .credit_digits(credit_digits),
         .clk(clk), .rst_n(rst_n), .x(x), .y(y), .balance(balance),
         .state(state), .payout(result_payout),

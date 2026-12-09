@@ -101,7 +101,7 @@ module tb ();
   wire [3:0] status_glyph_x;
   wire [3:0] status_glyph_y;
 
-  credits_bet status_unit (
+  vga_footer status_unit (
       .clk(status_clk), .rst_n(status_rst_n), .x(status_x), .y(status_y),
       .balance(status_balance), .state(status_state), .payout(status_payout),
       .text_active(status_text_active),

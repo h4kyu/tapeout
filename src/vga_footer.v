@@ -2,7 +2,7 @@
 
 // Footer glyph requests. Uses the shared font ROM in vga.v; no ROM here.
 // Credits and result each get a row of doubled yellow glyphs.
-module credits_bet #(parameter MULTIPLE_OF_FIVE=0, parameter EXTERNAL_DIGITS=0) (
+module vga_footer #(parameter MULTIPLE_OF_FIVE=0, parameter EXTERNAL_DIGITS=0) (
     input wire [19:0] credit_digits,
     input wire [2:0] state,
     input wire [11:0] payout,

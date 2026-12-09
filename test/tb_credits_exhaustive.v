@@ -10,9 +10,9 @@ module tb_credits_exhaustive;
     wire [4:0] pixel_x;
     integer amount, column, divisor;
     reg [19:0] expected, previous=20'h00100;
-    credits_bet general_digits(.clk(clk),.rst_n(rst_n),.x(x),.y(10'd432),
+    vga_footer general_digits(.clk(clk),.rst_n(rst_n),.x(x),.y(10'd432),
         .balance(balance),.state(3'd0),.payout(12'd0),.character(character),.pixel_x(pixel_x));
-    credits_bet #(.MULTIPLE_OF_FIVE(1)) game_digits(.clk(clk),.rst_n(rst_n),.x(x),.y(10'd432),
+    vga_footer #(.MULTIPLE_OF_FIVE(1)) game_digits(.clk(clk),.rst_n(rst_n),.x(x),.y(10'd432),
         .balance(balance),.state(3'd0),.payout(12'd0));
     initial begin
         repeat(2) @(negedge clk);
