@@ -1,125 +1,111 @@
 `default_nettype none
 
-// combinational five-card evaluator. Category increases with hand strength:
-// 0 loss, 1 jacks+, 2 two pair, 3 trips, 4 straight, 5 flush,
-// 6 full house, 7 quads, 8 straight flush, 9 royal flush
-module poker_evaluator #(parameter DEALER_VALIDATED=0) (
+// Gameplay evaluator. Reuse one scoring step on each completed slot so the
+// final category is ready on the same edge as the fifth card.
+module poker_stream_evaluator (
+    input wire clk,
+    input wire slot_ready,
+    input wire [2:0] slot,
+    input wire [5:0] slot_card,
     input wire [29:0] cards,
-    output reg [3:0] category,
+    output wire [3:0] category,
     output wire [11:0] payout
 );
-    wire [3:0] rank [0:4];
-    wire [1:0] suit [0:4];
-    wire [4:0] rank_equal [0:4];
-    reg valid_hand, flush, straight;
-    integer i, j;
-    reg pair_found, trips_found, quads_found, two_pairs_found;
-    reg high_pair;
+    reg [15:0] score;
+    wire [15:0] next_score;
+    poker_score_step step (
+        .cards(cards), .slot(slot), .card(slot_card),
+        .previous_score(score), .next_score(next_score)
+    );
 
-    genvar a, b;
+    // Slot zero starts a fresh score on both a deal and a draw, even if held.
+    // The controller only uses the score after all five slots have advanced.
+    wire score_clock;
+    clock_gate score_gate (.clk(clk), .enable(slot_ready), .gated_clk(score_clock));
+    always @(posedge score_clock)
+        score <= next_score;
+
+    poker_hand_category classify (.score(score), .category(category));
+    poker_payout award (.category(category), .payout(payout));
+endmodule
+
+// Extend the score by one card. Earlier slots in cards already hold their
+// final values for this pass. The current slot arrives directly from the dealer.
+module poker_score_step (
+    input wire [29:0] cards,
+    input wire [2:0] slot,
+    input wire [5:0] card,
+    input wire [15:0] previous_score,
+    output wire [15:0] next_score
+);
+    wire [9:0] previous_runs;
+    wire flush, quads, trips, two_pairs, high_pair, pair_seen;
+    assign {previous_runs, flush, quads, trips, two_pairs, high_pair, pair_seen} = previous_score;
+
+    wire first = slot == 3'd0;
+    wire [3:0] rank = card[3:0];
+
+    // Only earlier slots can contribute to this card's matching rank group.
+    wire [3:0] rank_matches;
     generate
-        for (a = 0; a < 5; a = a + 1) begin : card_fields
-            assign rank[a] = cards[a * 6 +: 4];
-            assign suit[a] = cards[a * 6 + 4 +: 2];
-            for (b = 0; b < 5; b = b + 1) begin : comparisons
-                // Only the ten unique pairs need rank comparators.
-                if (a < b) begin : unique_pair
-                    assign rank_equal[a][b] = (rank[a] == rank[b]);
-                end else begin : unused_pair
-                    assign rank_equal[a][b] = 1'b0;
-                end
-            end
+        for (genvar i = 0; i < 4; i = i + 1) begin : match_rank
+            localparam [2:0] EARLIER_SLOT = i;
+            assign rank_matches[i] = (slot > EARLIER_SLOT) && (rank == cards[i*6 +: 4]);
+        end
+    endgenerate
+    wire any_match = |rank_matches;
+    wire first_half_match = |rank_matches[1:0];
+    wire last_half_match = |rank_matches[3:2];
+    wire first_half_both = &rank_matches[1:0];
+    wire last_half_both = &rank_matches[3:2];
+    wire two_matches = first_half_both || last_half_both || (first_half_match && last_half_match);
+    wire three_matches = (first_half_both && last_half_match) || (last_half_both && first_half_match);
+
+    // Exactly one earlier match creates a new pair. Matching an existing
+    // pair instead promotes that rank to three or four of a kind.
+    wire next_pair = any_match || (!first && pair_seen);
+    wire next_two_pairs = !first && (two_pairs || (any_match && !two_matches && pair_seen));
+    wire next_trips = two_matches || (!first && trips);
+    wire next_quads = three_matches || (!first && quads);
+    wire next_high_pair = (any_match && rank >= 4'd11) || (!first && high_pair);
+    wire next_flush = first || (flush && card[5:4] == cards[5:4]);
+
+    // Track each possible straight window. Window zero is A-2-3-4-5.
+    // A repeated rank disqualifies a straight when the score is classified.
+    wire [9:0] next_runs;
+    generate
+        for (genvar i = 0; i < 10; i = i + 1) begin : straight_window
+            localparam [3:0] LOW = i + 1;
+            localparam [3:0] HIGH = i + 5;
+            wire inside_run = (i == 0) ? (rank <= 4'd5 || rank == 4'd14) :
+                                             (rank >= LOW && rank <= HIGH);
+            assign next_runs[i] = inside_run && (first || previous_runs[i]);
         end
     endgenerate
 
-    always @* begin
-        valid_hand = 1'b1;
-        flush = 1'b1;
-        straight = 1'b0;
-        pair_found = 1'b0;
-        trips_found = 1'b0;
-        quads_found = 1'b0;
-        two_pairs_found = 1'b0;
-        high_pair = 1'b0;
-        for (i = 0; i < 5; i = i + 1) begin
-            if (!DEALER_VALIDATED && (rank[i] < 2 || rank[i] > 14)) valid_hand = 1'b0;
+    assign next_score = {next_runs, next_flush, next_quads, next_trips,
+                         next_two_pairs, next_high_pair, next_pair};
+endmodule
 
-            if (suit[i] != cards[5:4]) flush = 1'b0;
-        end
-        for (i = 0; i < 5; i = i + 1) begin
-            for (j = i + 1; j < 5; j = j + 1) begin
-                if (rank_equal[i][j]) begin
-                    pair_found = 1'b1;
-                    if (rank[i] >= 11) high_pair = 1'b1;
-                    if (!DEALER_VALIDATED && suit[i] == suit[j]) valid_hand = 1'b0;
-                end
-            end
-        end
-        trips_found = trips_found | (rank_equal[0][1] & rank_equal[0][2]);
-        trips_found = trips_found | (rank_equal[0][1] & rank_equal[0][3]);
-        trips_found = trips_found | (rank_equal[0][1] & rank_equal[0][4]);
-        trips_found = trips_found | (rank_equal[0][2] & rank_equal[0][3]);
-        trips_found = trips_found | (rank_equal[0][2] & rank_equal[0][4]);
-        trips_found = trips_found | (rank_equal[0][3] & rank_equal[0][4]);
-        trips_found = trips_found | (rank_equal[1][2] & rank_equal[1][3]);
-        trips_found = trips_found | (rank_equal[1][2] & rank_equal[1][4]);
-        trips_found = trips_found | (rank_equal[1][3] & rank_equal[1][4]);
-        trips_found = trips_found | (rank_equal[2][3] & rank_equal[2][4]);
-        quads_found = quads_found | (rank_equal[0][1] & rank_equal[0][2] & rank_equal[0][3]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][1] & rank_equal[2][3]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][2] & rank_equal[1][3]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][3] & rank_equal[1][2]);
-        quads_found = quads_found | (rank_equal[0][1] & rank_equal[0][2] & rank_equal[0][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][1] & rank_equal[2][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][2] & rank_equal[1][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][4] & rank_equal[1][2]);
-        quads_found = quads_found | (rank_equal[0][1] & rank_equal[0][3] & rank_equal[0][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][1] & rank_equal[3][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][3] & rank_equal[1][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][4] & rank_equal[1][3]);
-        quads_found = quads_found | (rank_equal[0][2] & rank_equal[0][3] & rank_equal[0][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][2] & rank_equal[3][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][3] & rank_equal[2][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[0][4] & rank_equal[2][3]);
-        quads_found = quads_found | (rank_equal[1][2] & rank_equal[1][3] & rank_equal[1][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[1][2] & rank_equal[3][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[1][3] & rank_equal[2][4]);
-        two_pairs_found = two_pairs_found | (rank_equal[1][4] & rank_equal[2][3]);
-        straight = !pair_found && (((rank[0] >= 2 && rank[0] <= 6) && (rank[1] >= 2 && rank[1] <= 6) && (rank[2] >= 2 && rank[2] <= 6) && (rank[3] >= 2 && rank[3] <= 6) && (rank[4] >= 2 && rank[4] <= 6)) ||
-            ((rank[0] >= 3 && rank[0] <= 7) && (rank[1] >= 3 && rank[1] <= 7) && (rank[2] >= 3 && rank[2] <= 7) && (rank[3] >= 3 && rank[3] <= 7) && (rank[4] >= 3 && rank[4] <= 7)) ||
-            ((rank[0] >= 4 && rank[0] <= 8) && (rank[1] >= 4 && rank[1] <= 8) && (rank[2] >= 4 && rank[2] <= 8) && (rank[3] >= 4 && rank[3] <= 8) && (rank[4] >= 4 && rank[4] <= 8)) ||
-            ((rank[0] >= 5 && rank[0] <= 9) && (rank[1] >= 5 && rank[1] <= 9) && (rank[2] >= 5 && rank[2] <= 9) && (rank[3] >= 5 && rank[3] <= 9) && (rank[4] >= 5 && rank[4] <= 9)) ||
-            ((rank[0] >= 6 && rank[0] <= 10) && (rank[1] >= 6 && rank[1] <= 10) && (rank[2] >= 6 && rank[2] <= 10) && (rank[3] >= 6 && rank[3] <= 10) && (rank[4] >= 6 && rank[4] <= 10)) ||
-            ((rank[0] >= 7 && rank[0] <= 11) && (rank[1] >= 7 && rank[1] <= 11) && (rank[2] >= 7 && rank[2] <= 11) && (rank[3] >= 7 && rank[3] <= 11) && (rank[4] >= 7 && rank[4] <= 11)) ||
-            ((rank[0] >= 8 && rank[0] <= 12) && (rank[1] >= 8 && rank[1] <= 12) && (rank[2] >= 8 && rank[2] <= 12) && (rank[3] >= 8 && rank[3] <= 12) && (rank[4] >= 8 && rank[4] <= 12)) ||
-            ((rank[0] >= 9 && rank[0] <= 13) && (rank[1] >= 9 && rank[1] <= 13) && (rank[2] >= 9 && rank[2] <= 13) && (rank[3] >= 9 && rank[3] <= 13) && (rank[4] >= 9 && rank[4] <= 13)) ||
-            ((rank[0] >= 10 && rank[0] <= 14) && (rank[1] >= 10 && rank[1] <= 14) && (rank[2] >= 10 && rank[2] <= 14) && (rank[3] >= 10 && rank[3] <= 14) && (rank[4] >= 10 && rank[4] <= 14)) ||
-            ((rank[0] <= 5 || rank[0] == 14) && (rank[1] <= 5 || rank[1] == 14) && (rank[2] <= 5 || rank[2] == 14) && (rank[3] <= 5 || rank[3] == 14) && (rank[4] <= 5 || rank[4] == 14)));
-        category = 4'd0;
-        if (valid_hand) begin
-            if (flush && straight && rank[0] >= 10 && rank[1] >= 10 && rank[2] >= 10 && rank[3] >= 10 && rank[4] >= 10) begin
-                category = 4'd9;
-            end else if (flush && straight) begin
-                category = 4'd8;
-            end else if (quads_found) begin
-                category = 4'd7;
-            end else if (trips_found && two_pairs_found) begin
-                category = 4'd6;
-            end else if (flush) begin
-                category = 4'd5;
-            end else if (straight) begin
-                category = 4'd4;
-            end else if (trips_found) begin
-                category = 4'd3;
-            end else if (two_pairs_found) begin
-                category = 4'd2;
-            end else if (pair_found && high_pair) begin
-                category = 4'd1;
-            end
-        end
-    end
+// Select the strongest category. Window nine is 10-J-Q-K-A.
+module poker_hand_category (
+    input wire [15:0] score,
+    output wire [3:0] category
+);
+    wire [9:0] runs;
+    wire flush, quads, trips, two_pairs, high_pair, pair_seen;
+    assign {runs, flush, quads, trips, two_pairs, high_pair, pair_seen} = score;
 
-    poker_payout award(.category(category), .payout(payout));
+    wire straight = (|runs) && !pair_seen;
+    assign category = (straight && flush && runs[9]) ? 4'd9 :
+                      (straight && flush)           ? 4'd8 :
+                      quads                         ? 4'd7 :
+                      (trips && two_pairs)          ? 4'd6 :
+                      flush                         ? 4'd5 :
+                      straight                      ? 4'd4 :
+                      trips                         ? 4'd3 :
+                      two_pairs                     ? 4'd2 :
+                      high_pair                     ? 4'd1 : 4'd0;
 endmodule
 
 // Fixed awards for the five-credit wager.

@@ -8,19 +8,12 @@ from cocotb.triggers import Timer
 
 PAYOUTS = [0, 5, 10, 15, 20, 30, 45, 125, 250, 4000]
 DECK = [(s << 4) | r for s in range(4) for r in range(2, 15)]
-
-
-def pack(cards):
-    return sum(card << (6 * i) for i, card in enumerate(cards))
+WALLET_UPDATE_CYCLES = 5
 
 
 def hand(dut):
     bits = int(dut.cards.value)
     return [(bits >> (6 * i)) & 63 for i in range(5)]
-
-
-def used(cards):
-    return sum(1 << ((c >> 4) * 13 + (c & 15) - 2) for c in set(cards))
 
 
 def reference(cards):
@@ -69,7 +62,6 @@ async def reset(dut):
     await Timer(1, unit="ns")
     assert int(dut.balance.value) == 100
     assert int(dut.cards.value) == 0
-    assert int(dut.dealt_mask.value) == 0
     assert int(dut.state.value) == 0
     assert int(dut.result_payout.value) == 0
     dut.rst_n.value = 1
@@ -77,6 +69,8 @@ async def reset(dut):
 
 
 async def press_deal_draw(dut, holds=0):
+    if int(dut.state.value) == 5 and int(dut.result_payout.value):
+        await tick(dut, WALLET_UPDATE_CYCLES)
     dut.hold_mask.value = holds
     dut.deal_draw_pulse.value = 1
     await tick(dut)
@@ -105,6 +99,13 @@ async def offer(dut, card):
     dut.prng_ready.value = 0
 
 
+async def reject_candidate(dut, card):
+    before = hand(dut)
+    await offer(dut, card)
+    assert hand(dut) == before, f"Rejected candidate {card:#04x} changed the hand"
+    assert int(dut.dealer_ready.value) == 1, f"Dealer stopped requesting cards after {card:#04x}"
+
+
 async def deal(dut, cards, holds=0):
     await press_deal_draw(dut, holds)
     for card in cards:
@@ -127,51 +128,40 @@ async def basic_deal_draw_round(dut):
 
     await press_deal_draw(dut, 0b10101)  # Keep cards 1, 3, and 5.
     await offer(dut, 0x12)  # Pair of twos.
-    await offer(dut, 0x1D)  # Pair of kings.
-    await wait_state(dut, 4)
+    await offer(dut, 0x1D)  # First king scored in this pass.
+    assert int(dut.hand_type.value) == 0
+    # The held king completes two pair on the next clock without a candidate.
+    await tick(dut)
+    assert int(dut.state.value) == 3
+    assert int(dut.hand_type.value) == 2
+    await tick(dut)
+    assert int(dut.state.value) == 4
     assert int(dut.hand_type.value) == 2
     assert int(dut.result_payout.value) == 0
     assert int(dut.balance.value) == 95
-    await wait_state(dut, 5)
+    await tick(dut)
+    assert int(dut.state.value) == 5
     assert hand(dut) == [2, 0x12, 0x29, 0x1D, 13]
     assert int(dut.hand_type.value) == 2
     assert int(dut.result_payout.value) == 10
     assert int(dut.balance.value) == 105
     assert int(dut.can_deal.value) == 1
-    await tick(dut, 5)
+
+    # A raw fast-mode press is remembered while the award is still committing.
+    dut.deal_draw_pulse.value = 1
+    await tick(dut)
+    dut.deal_draw_pulse.value = 0
+    for _ in range(WALLET_UPDATE_CYCLES - 1):
+        assert int(dut.state.value) == 5
+        assert int(dut.balance.value) == 105
+        assert int(dut.credit_digits.value) == 0x00095
+        await tick(dut)
+    assert int(dut.state.value) == 5
     assert int(dut.balance.value) == 105
-
-
-@cocotb.test()
-async def displayed_payout_from_final_category(dut):
-    """Every final award survives RESULT and clears before the next hand."""
-    dut = dut.core_unit
-    await reset(dut)
-    # Start with a win so clearing is also checked before the losing hand.
-    cases = [
-        ([10, 11, 12, 13, 14], 9),
-        ([2, 0x15, 0x29, 0x3B, 13], 0),
-        ([11, 0x1B, 0x22, 0x35, 9], 1),
-        ([2, 0x12, 0x2D, 0x3D, 9], 2),
-        ([7, 0x17, 0x27, 0x3B, 14], 3),
-        ([10, 0x1B, 0x2C, 0x3D, 14], 4),
-        ([2, 5, 8, 11, 14], 5),
-        ([7, 0x17, 0x27, 0x3E, 14], 6),
-        ([7, 0x17, 0x27, 0x37, 14], 7),
-        ([4, 5, 6, 7, 8], 8),
-    ]
-    for cards, category in cases:
-        await deal(dut, cards)
-        assert int(dut.result_payout.value) == 0
-        balance_before = int(dut.balance.value)
-        await press_deal_draw(dut, 31)
-        await wait_state(dut, 5)
-        for _ in range(3):
-            assert int(dut.hand_type.value) == category
-            assert int(dut.result_payout.value) == PAYOUTS[category]
-            assert int(dut.balance.value) == balance_before + PAYOUTS[category]
-            await tick(dut)
-    await reset(dut)
+    assert int(dut.credit_digits.value) == 0x00105
+    await tick(dut)
+    assert int(dut.state.value) == 1
+    assert int(dut.balance.value) == 100
 
 
 @cocotb.test()
@@ -215,61 +205,65 @@ async def hold_switches_do_not_trigger_deal_or_draw(dut):
 
 
 @cocotb.test()
-async def evaluator_categories_and_reference(dut):
-    dut = dut.evaluator_unit
-    # Every category, low pair, both ace straights, invalid wrap and duplicates.
+async def scoring_and_payout_through_core(dut):
+    """Drive the production dealer and evaluator with controlled candidates."""
+    dut = dut.core_unit
+    await reset(dut)
+
+    async def check_round(initial, category, draw=None):
+        if not int(dut.can_deal.value):
+            await reset(dut)
+        balance_before = int(dut.balance.value)
+        await deal(dut, initial)
+        assert int(dut.result_payout.value) == 0
+
+        # Hold the directed hand or replace every slot with a randomized draw.
+        await press_deal_draw(dut, 31 if draw is None else 0)
+        if draw is not None:
+            for card in draw:
+                await offer(dut, card)
+        await wait_state(dut, 5)
+
+        final_hand = initial if draw is None else draw
+        assert hand(dut) == final_hand
+        payout = PAYOUTS[category]
+        balance = min(balance_before - 5 + payout, 65535)
+        for _ in range(2):
+            assert int(dut.hand_type.value) == category, final_hand
+            assert int(dut.result_payout.value) == payout, final_hand
+            assert int(dut.balance.value) == balance, final_hand
+            await tick(dut)
+
+    # Start with a win followed by a loss to check that a new deal clears the award.
     cases = [
+        ([10, 11, 12, 13, 14], 9),
         ([2, 0x15, 0x29, 0x3B, 13], 0),
         ([11, 0x1B, 0x22, 0x35, 9], 1),
         ([10, 0x1A, 0x22, 0x35, 9], 0),
         ([2, 0x12, 0x2D, 0x3D, 9], 2),
         ([7, 0x17, 0x27, 0x3B, 14], 3),
-        ([10, 0x1B, 0x2C, 0x3D, 14], 4),
-        ([14, 0x12, 0x23, 0x34, 5], 4),
         ([2, 5, 8, 11, 14], 5),
         ([7, 0x17, 0x27, 0x3E, 14], 6),
         ([7, 0x17, 0x27, 0x37, 14], 7),
-        ([4, 5, 6, 7, 8], 8),
-        ([14, 2, 3, 4, 5], 8),
-        ([10, 11, 12, 13, 14], 9),
-        ([12, 0x1D, 0x2E, 0x32, 3], 0),
-        ([2, 2, 3, 4, 5], 0),
-        ([0, 3, 4, 5, 6], 0),
-        ([15, 3, 4, 5, 6], 0),
-        ([1, 3, 4, 5, 6], 0),
-        ([10, 11, 12, 13, 13], 0),
-        ([7, 0x17, 0x27, 0x37, 7], 0),
+        ([12, 0x1D, 0x2E, 0x32, 3], 0),  # Ace cannot wrap through king and two.
     ]
-    # Preserve data coverage from the multicycle experiment for this
-    # combinational evaluator: every straight window and every flush suit.
-    for low in range(2, 11):
-        ranks = list(range(low, low + 5))
+    for low in range(1, 11):
+        ranks = [14, 2, 3, 4, 5] if low == 1 else list(range(low, low + 5))
         cases.append(([r | ((i % 4) << 4) for i, r in enumerate(ranks)], 4))
         for suit in range(4):
+            if low == 10 and suit == 0:
+                continue  # The opening royal flush is already covered.
             cases.append(([r | (suit << 4) for r in ranks], 9 if low == 10 else 8))
     for cards, category in cases:
         for ordered in permutations(cards):
-            dut.cards.value = pack(ordered)
-            await Timer(1, unit="ns")
-            assert int(dut.category.value) == category, ordered
-            assert int(dut.payout.value) == PAYOUTS[category], ordered
+            await check_round(list(ordered), category)
+
+    # Compare randomized deals and complete redraws with the Python reference.
     rng = random.Random(298)
     for _ in range(3000):
-        cards = rng.sample(DECK, 5)
-        category = reference(cards)
-        dut.cards.value = pack(cards)
-        await Timer(1, unit="ns")
-        assert int(dut.category.value) == category, cards
-        assert int(dut.payout.value) == PAYOUTS[category], cards
-
-    # Include invalid ranks and repeated cards across all six-bit encodings.
-    for _ in range(1000):
-        cards = [rng.randrange(64) for _ in range(5)]
-        category = reference(cards)
-        dut.cards.value = pack(cards)
-        await Timer(1, unit="ns")
-        assert int(dut.category.value) == category, cards
-        assert int(dut.payout.value) == PAYOUTS[category], cards
+        cards = rng.sample(DECK, 10)
+        initial, draw = cards[:5], cards[5:]
+        await check_round(initial, reference(draw), draw)
 
 
 @cocotb.test()
@@ -280,28 +274,25 @@ async def rejection_holds_and_accounting(dut):
     assert int(dut.balance.value) == 95
     await tick(dut, 4)  # No valid candidate: must stall.
     assert int(dut.cards.value) == 0
-    for invalid in [0, 1, 15, 0x30, 0x31, 0x3F]:
-        await offer(dut, invalid)
-        assert int(dut.dealt_mask.value) == 0
+    await reject_candidate(dut, 0)
     initial = [2, 0x15, 0x29, 0x3B, 13]
     await offer(dut, initial[0])
     await press_deal_draw(dut)  # Busy actions do not restart or debit again.
-    await offer(dut, initial[0])
-    assert int(dut.dealt_mask.value) == used(initial[:1])
+    await reject_candidate(dut, initial[0])
+    assert hand(dut) == [initial[0], 0, 0, 0, 0]
     for card in initial[1:]:
         await offer(dut, card)
     await wait_state(dut, 2)
     assert int(dut.balance.value) == 95
     await press_deal_draw(dut, 0b10101)
     dut.hold_mask.value = 0  # Snapshot must survive subsequent switch changes.
-    await offer(dut, initial[1])  # Discarded cards cannot return.
+    await reject_candidate(dut, initial[1])  # Discarded cards cannot return.
     await offer(dut, 0x12)
-    await offer(dut, initial[3])
+    await reject_candidate(dut, initial[3])
     await offer(dut, 0x1D)
     await wait_state(dut, 5)
     assert hand(dut) == [2, 0x12, 0x29, 0x1D, 13]
     assert int(dut.held_cards.value) == 0b10101
-    assert int(dut.dealt_mask.value) == used(initial + [0x12, 0x1D])
     assert int(dut.hand_type.value) == 2
     assert int(dut.result_payout.value) == 10
     assert int(dut.balance.value) == 105
@@ -309,7 +300,6 @@ async def rejection_holds_and_accounting(dut):
     assert int(dut.balance.value) == 105  # Award exactly once.
     royal = [10, 11, 12, 13, 14]
     await deal(dut, royal)
-    assert int(dut.dealt_mask.value) == used(royal)
     await press_deal_draw(dut, 31)
     await wait_state(dut, 5)  # Hold all needs no RNG candidate.
     assert int(dut.balance.value) == 4100
@@ -317,8 +307,8 @@ async def rejection_holds_and_accounting(dut):
 
 
 @cocotb.test()
-async def used_card_mask_all_codes(dut):
-    """Check all 52 compact mask bits, invalid codes, and round/draw lifetime."""
+async def dealer_candidate_codes(dut):
+    """Check all 64 candidate codes through the dealer's card interface."""
     dut = dut.core_unit
     await reset(dut)
     invalid_codes = [(s << 4) | r for s in range(4) for r in (0, 1, 15)]
@@ -328,34 +318,30 @@ async def used_card_mask_all_codes(dut):
         initial.append(2 if rank == 14 else rank + 1)
         replacements = [c for c in DECK if c not in initial][:5]
         await press_deal_draw(dut)
-        await tick(dut)  # Dealer starts and clears the previous round's mask.
-        assert int(dut.dealt_mask.value) == 0
-        assert int(dut.cards.value) == 0
+        expected = [0] * 5
+        assert hand(dut) == expected
 
-        # A valid code without prng_ready must not be recorded.
+        # A valid code is ignored until the PRNG asserts ready.
         dut.candidate.value = initial[0]
         await tick(dut)
-        assert int(dut.dealt_mask.value) == 0
-        assert int(dut.cards.value) == 0
-        await offer(dut, initial[0])
-        for rejected in invalid_codes + [initial[0]]:
-            await offer(dut, rejected)
-            assert int(dut.dealt_mask.value) == used(initial[:1])
-            assert int(dut.cards.value) == pack(initial[:1])
-        for i, card in enumerate(initial[1:], 2):
+        assert hand(dut) == expected
+        for slot, card in enumerate(initial):
             await offer(dut, card)
-            assert int(dut.dealt_mask.value) == used(initial[:i])
+            expected[slot] = card
+            assert hand(dut) == expected
+            if slot == 0:
+                for rejected in invalid_codes + [card]:
+                    await reject_candidate(dut, rejected)
         await wait_state(dut, 2)
         assert hand(dut) == initial
 
-        await press_deal_draw(dut)  # Replace all five; discards stay marked.
+        await press_deal_draw(dut)  # Replace all five while excluding the initial cards.
         for rejected in initial + invalid_codes:
-            await offer(dut, rejected)
-            assert int(dut.dealt_mask.value) == used(initial)
-            assert hand(dut) == initial
-        for i, card in enumerate(replacements, 1):
+            await reject_candidate(dut, rejected)
+        for slot, card in enumerate(replacements):
             await offer(dut, card)
-            assert int(dut.dealt_mask.value) == used(initial + replacements[:i])
+            expected[slot] = card
+            assert hand(dut) == expected
         await wait_state(dut, 5)
         assert hand(dut) == replacements
     await reset(dut)
@@ -376,31 +362,33 @@ async def all_hold_masks_and_random_rounds(dut):
         await deal(dut, initial)
         await press_deal_draw(dut, holds)
         expected = initial[:]
-        consumed = initial[:]
         for i in range(5):
             if not (holds >> i) & 1:
                 replacement = next(replacements)
                 await tick(dut, rng.randrange(3))
                 await offer(dut, replacement)
                 expected[i] = replacement
-                consumed.append(replacement)
         await wait_state(dut, 5)
         category = reference(expected)
         assert hand(dut) == expected
-        assert int(dut.dealt_mask.value) == used(consumed)
         assert int(dut.hand_type.value) == category
         assert int(dut.balance.value) == expected_balance + PAYOUTS[category]
 
 
 @cocotb.test()
 async def balance_arithmetic_boundaries(dut):
-    """Check wager eligibility and payout carry at the 16-bit boundaries."""
+    """Check reachable credit boundaries and the decimal display commit."""
     dut = dut.core_unit
-    for starting_balance in [0, 1, 2, 3, 4, 5, 6, 65535]:
-        await reset(dut)
-        # Seed the register directly to exercise boundaries without long games.
-        dut.balance.value = starting_balance
+
+    async def seed_balance(amount):
+        # Seed the committed decimal digits, whose units digit is either 0 or 5.
+        digits = int(str(amount), 16)
+        dut.decimal_account.wallet.account.value = ((digits >> 4) << 1) | (digits & 1)
         await Timer(1, unit="ns")
+
+    for starting_balance in [0, 5, 10, 65535]:
+        await reset(dut)
+        await seed_balance(starting_balance)
         assert int(dut.can_deal.value) == (starting_balance >= 5)
         await press_deal_draw(dut)
         assert int(dut.state.value) == (1 if starting_balance >= 5 else 0)
@@ -414,18 +402,18 @@ async def balance_arithmetic_boundaries(dut):
         ([10, 11, 12, 13, 14], 4000),
     ]
     for cards, payout in hands:
-        for starting_balance in sorted({0, 65534 - payout, 65535 - payout, 65535}):
+        for starting_balance in sorted({0, 65530 - payout, 65535 - payout, 65535}):
             await reset(dut)
             await deal(dut, cards)
-            dut.balance.value = starting_balance
-            await Timer(1, unit="ns")
+            await seed_balance(starting_balance)
             await press_deal_draw(dut, 31)
             await wait_state(dut, 5)
             expected = min(65535, starting_balance + payout)
             assert int(dut.result_payout.value) == payout
             assert int(dut.balance.value) == expected
-            await tick(dut, 2)
+            await tick(dut, WALLET_UPDATE_CYCLES)
             assert int(dut.balance.value) == expected
+            assert int(dut.credit_digits.value) == int(str(expected), 16)
 
 
 @cocotb.test()
@@ -442,26 +430,20 @@ async def ten_card_round_rejection_and_reuse(dut):
     for slot, replacement in enumerate(replacements):
         # Exercise every occupied entry, including replacements and discards.
         for duplicate in consumed:
-            await offer(dut, duplicate)
-            assert hand(dut) == expected
-            assert int(dut.dealt_mask.value) == used(consumed)
+            await reject_candidate(dut, duplicate)
         await offer(dut, replacement)
         consumed.append(replacement)
         expected[slot] = replacement
         assert hand(dut) == expected
-        assert int(dut.dealt_mask.value) == used(consumed)
     await wait_state(dut, 5)
-    assert len(consumed) == 10
 
     # A fresh deal must ignore every stale entry from the full previous round.
     await deal(dut, replacements)
-    assert int(dut.dealt_mask.value) == used(replacements)
     await press_deal_draw(dut, 0)
     for card in initial:
         await offer(dut, card)
     await wait_state(dut, 5)
     assert hand(dut) == initial
-    assert int(dut.dealt_mask.value) == used(consumed)
 
 
 @cocotb.test()

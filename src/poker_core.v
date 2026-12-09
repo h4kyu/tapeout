@@ -12,10 +12,9 @@ module poker_core #(parameter SPACED_CREDITS=0) (
     input wire prng_ready,
     output wire dealer_ready,
     output wire [29:0] cards,
-    output wire [51:0] dealt_mask,
     output reg [4:0] held_cards,
     output reg [2:0] state,
-    output reg [15:0] balance,
+    output wire [15:0] balance,
     output wire [11:0] result_payout,
     output wire can_deal
 );
@@ -30,42 +29,61 @@ module poker_core #(parameter SPACED_CREDITS=0) (
     wire dealer_done;
     wire funded;
     assign can_deal = (state == IDLE || state == RESULT) && funded;
-    wire start_deal = deal_draw_pulse && can_deal;
     wire start_draw = deal_draw_pulse && state == HOLD;
+    wire wallet_pending;
+    wire start_deal;
 
+    generate
+        if (SPACED_CREDITS) begin : spaced_deal
+            assign start_deal = deal_draw_pulse && can_deal;
+        end else begin : fast_deal
+            // A fast button pulse may arrive before the previous award commits.
+            // Remember that deal and start it once the wallet is ready.
+            wire deal_requested = deal_draw_pulse && can_deal;
+            reg pending_deal;
+            always @(posedge clk or negedge rst_n) begin
+                if (!rst_n) pending_deal <= 1'b0;
+                else pending_deal <= wallet_pending && (deal_requested || pending_deal);
+            end
+            assign start_deal = !wallet_pending && (deal_requested || pending_deal);
+        end
+    endgenerate
+
+    // The dealer emits one scoring step for each held or newly accepted card.
+    wire [2:0] slot;
+    wire slot_ready;
+    wire [5:0] slot_card;
     poker_dealer dealer (
         .core_state(state), .core_held(held_cards),
         .clk(clk), .rst_n(rst_n), .start(start_deal || start_draw),
         .draw_mode(start_draw),
         .candidate(candidate), .prng_ready(prng_ready),
         .dealer_ready(dealer_ready),
-        .hand_type(hand_type), .done(dealer_done), .cards(cards), .dealt_mask(dealt_mask)
+        .done(dealer_done), .cards(cards),
+        .slot(slot), .slot_ready(slot_ready), .slot_card(slot_card)
     );
 
-    // The dealer has scored all five slots in HOLD, EVALUATE, and RESULT.
+    // The evaluator has scored all five slots in HOLD, EVALUATE, and RESULT.
     wire [11:0] award_amount;
-    poker_payout award_lookup(.category(hand_type), .payout(award_amount));
+    poker_stream_evaluator evaluator (
+        .clk(clk), .slot_ready(slot_ready), .slot(slot), .slot_card(slot_card),
+        .cards(cards), .category(hand_type), .payout(award_amount)
+    );
     assign result_payout = (state == RESULT) ? award_amount : 12'd0;
 
-    generate if (SPACED_CREDITS) begin : decimal_account
-        wire [15:0] observed_balance;
-        poker_wallet wallet(.clk(clk), .rst_n(rst_n), .bet(start_deal),
-            .award(state == EVALUATE), .hand_type(hand_type),
-            .result(state == RESULT), .funded(funded),
-            .balance(observed_balance), .displayed(credit_digits));
-        always @* balance = observed_balance;
-    end else begin : binary_account
-        wire [16:0] balance_change = start_deal ? 17'h1fffb : {5'b0,award_amount};
-        wire [16:0] credited_balance = {1'b0,balance} + balance_change;
-        wire balance_clock;
-        assign funded = balance >= 16'd5;
-        assign credit_digits = 0;
-        clock_gate balance_gate(.clk(clk),.enable(start_deal || state==EVALUATE),.gated_clk(balance_clock));
-        always @(posedge balance_clock or negedge rst_n) begin
-            if(!rst_n) balance<=16'd100;
-            else balance<=(state==EVALUATE && credited_balance[16]) ? 16'hffff : credited_balance[15:0];
+    // Keep the wallet instance under the decimal account hierarchy.
+    generate
+        begin : decimal_account
+            wire [15:0] observed_balance;
+            poker_wallet wallet (
+                .clk(clk), .rst_n(rst_n), .bet(start_deal),
+                .award(state == EVALUATE), .hand_type(hand_type), .result(state == RESULT),
+                .funded(funded), .balance(observed_balance), .displayed(credit_digits),
+                .pending(wallet_pending)
+            );
+            assign balance = observed_balance;
         end
-    end endgenerate
+    endgenerate
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -101,7 +119,8 @@ endmodule
 module poker_wallet(
     input wire clk, rst_n, bet, award,
     input wire [3:0] hand_type, input wire result,
-    output wire funded, output wire [15:0] balance, output wire [19:0] displayed
+    output wire funded, output wire [15:0] balance, output wire [19:0] displayed,
+    output wire pending
 );
     localparam [2:0] TENS = 3'd5,
                      HUNDREDS = 3'd4,
@@ -169,7 +188,7 @@ module poker_wallet(
     wire [16:0] trial={temp,account[0]^units};
     wire [16:0] adjusted=(trial>MAX_CREDITS) ? MAX_CREDITS : trial;
 
-    wire pending = remaining != 0;
+    assign pending = remaining != 0;
     assign funded = !pending ? |account : !spend || (|account[16:1]);
     // The immediate binary balance is an observation port. In the production
     // netlist only the decimal display and affordability predicate have loads.

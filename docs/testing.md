@@ -24,7 +24,7 @@ a representative line linked to the source.
 | Suite | Checks |
 | --- | --- |
 | Wrapper gameplay | Pin-driven deal, hold, draw, and replay. All 256 seed inputs and all 32 hold masks using eight seeds per mask. Valid and unique cards, discard exclusion, latched holds, and payout against a Python reference. Multi-round bankruptcy, rejected deal attempts at zero credits, and asynchronous reset in every round stage. |
-| Standalone RTL | Debounce, input synchronization, PRNG reset and sequence, deck rejection and reuse, evaluator categories and randomized hands, balance limits, and individual display elements. |
+| Standalone RTL | Debounce, input synchronization, PRNG reset and sequence, balance limits, and individual display elements. Controlled candidates exercise deck rejection, hand categories, and payout through the gameplay core. |
 | VGA and simulator | Five golden frames captured through the external VGA pins. Native and Icarus trace comparison, sync and blanking checks, production debounce boundaries, reset during capture, and terminal controls. |
 | Arithmetic sweeps | All 65,536 generic footer balance inputs, 13,108 production balance inputs, and the production wallet arithmetic. |
 

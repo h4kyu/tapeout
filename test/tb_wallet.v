@@ -6,6 +6,7 @@ module tb_wallet;
     wire funded;
     wire [15:0] balance;
     wire [19:0] displayed;
+    wire pending;
     poker_wallet wallet(.*);
 
     function [19:0] decimal_digits(input integer amount);
@@ -48,6 +49,7 @@ module tb_wallet;
                 for(elapsed=0; elapsed<=DISPLAY_DELAY; elapsed=elapsed+1) begin
                     #1;
                     if(balance!==expected || funded!==(expected>=5) ||
+                       pending!==(op!=0 && elapsed<DISPLAY_DELAY) ||
                        displayed!==(elapsed<DISPLAY_DELAY ? original_digits : final_digits))
                         $fatal(1,"balance=%d op=%d clock=%d",prior,op,elapsed);
                     if(elapsed<DISPLAY_DELAY) tick();

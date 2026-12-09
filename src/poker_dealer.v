@@ -1,9 +1,10 @@
 `default_nettype none
 
-// cards as {suit[1:0], rank[3:0]}, rank 2..14
-// candidate is consumed on every prng_ready && dealer_ready edge
+// Deal and draw five cards. Each card packs a two-bit suit and a rank from 2 to 14.
+// The PRNG can offer a candidate whenever both ready signals are high.
 module poker_dealer (
-    input wire [2:0] core_state, input wire [4:0] core_held,
+    input wire [2:0] core_state,
+    input wire [4:0] core_held,
     input wire clk,
     input wire rst_n,
     input wire start,
@@ -11,95 +12,71 @@ module poker_dealer (
     input wire [5:0] candidate,
     input wire prng_ready,
     output wire dealer_ready,
-    output reg done, output wire [3:0] hand_type,
+    output reg done,
     output wire [29:0] cards,
-    output reg [51:0] dealt_mask
+    output reg [2:0] slot,
+    output wire slot_ready,
+    output wire [5:0] slot_card
 );
 
+    // A held slot advances on its own. An open slot needs a usable candidate.
     wire busy = (core_state == 3'd1 || core_state == 3'd3) && !done;
-    reg [2:0] slot;
     wire skip = core_held[slot];
-    // Keep the original hand during a draw; cards itself holds the currently
-    // displayed hand, including accepted replacements. Their union is exactly
-    // the round's used-card set, without duplicating ten independent entries.
+    reg candidate_used;
+    wire valid_rank = candidate[3:0] >= 4'd2 && candidate[3:0] <= 4'd14;
+    wire candidate_usable = prng_ready && valid_rank && !candidate_used;
+    assign dealer_ready = busy && !skip;
+    wire accept_card = dealer_ready && candidate_usable;
+    assign slot_ready = (busy && skip) || accept_card;
+    wire [5:0] selected_card [0:4];
+    wire [5:0] held_card = selected_card[0] | selected_card[1] | selected_card[2] |
+                           selected_card[3] | selected_card[4];
+    assign slot_card = skip ? held_card : candidate;
+
+    // Check the current cards and the original hand so discards stay out of play.
     wire [29:0] original_cards;
     wire original_valid = core_state >= 3'd3;
-    reg candidate_used;
     integer i;
-    wire valid_rank = candidate[3:0] >= 4'd2 && candidate[3:0] <= 4'd14;
-    assign dealer_ready = busy && !skip;
-
     always @* begin
         candidate_used = 1'b0;
-        // Preserve the inspection interface without storing a second mask.
-        // This decode is removed when dealt_mask is unconnected at the top level.
-        dealt_mask = 52'b0;
         for (i = 0; i < 5; i = i + 1) begin
             // Empty slots contain zero, which cannot equal an accepted rank.
             if (candidate == cards[i*6 +: 6]) candidate_used = 1'b1;
-            if (cards[i*6 +: 4] >= 2 && cards[i*6 +: 4] <= 14) begin
-                dealt_mask[cards[i*6+4 +: 2] * 13 + cards[i*6 +: 4] - 2] = 1'b1;
-            end
             if (original_valid) begin
                 if (candidate == original_cards[i*6 +: 6]) candidate_used = 1'b1;
-                dealt_mask[original_cards[i*6+4 +: 2] * 13 + original_cards[i*6 +: 4] - 2] = 1'b1;
             end
         end
     end
 
     wire start_operation = start && !busy;
-    // cards does not change on a start-draw edge, and busy inhibits a
-    // second start before the high phase ends: this bank's input is stable.
-    stable_bank initial_hand_snapshot(.clk(clk),.enable(start_operation && draw_mode),
-                                     .data(cards),.value(original_cards));
+    // Snapshot the original hand on draw entry. Cards stay stable for the
+    // entire high phase because the first draw slot advances on a later edge.
+    stable_bank initial_hand_snapshot (
+        .clk(clk), .enable(start_operation && draw_mode),
+        .data(cards), .value(original_cards)
+    );
 
+    // Clear every slot on a new deal. Otherwise write only the accepted slot.
     wire new_hand = start_operation && !draw_mode;
-    wire candidate_usable = prng_ready && valid_rank && !candidate_used;
-    wire accept_card = dealer_ready && candidate_usable;
-    wire [5:0] examined=skip ? (cards >> (slot*6)) : candidate;
-    wire [3:0] rank=examined[3:0];
-    wire [3:0] hit;
-    for(genvar p=0;p<4;p=p+1)
-        assign hit[p]=(slot>p) && rank==cards[p*6 +:4];
-    wire first=slot==0;
-    wire m=|hit, lo=hit[1]&&hit[0], hi=hit[3]&&hit[2];
-    wire lm=|hit[1:0],hm=|hit[3:2];
-    wire at_least_two=lo || hi || (lm && hm);
-    wire at_least_three=(lo && hm)||(hi && lm);
-    wire step_clk;
-    clock_gate step_gate(.clk(clk),.enable((busy && skip) || accept_card),.gated_clk(step_clk));
-    reg pair_seen,two_pairs,trips,quads,high_pair,flush;
-    always @(posedge step_clk) begin
-        pair_seen <= m || (!first && pair_seen);
-        two_pairs <= !first && (two_pairs || (m && !at_least_two && pair_seen));
-        trips <= at_least_two || (!first && trips);
-        quads <= at_least_three || (!first && quads);
-        high_pair <= (m && rank>=11) || (!first && high_pair);
-        flush <= first || (flush && examined[5:4]==cards[5:4]);
-    end
-    wire [9:0] runs;
-    for(genvar k=0;k<10;k=k+1) begin
-        wire inside_run=(k==0) ? (rank<=5 || rank==14) : (rank>=k+1 && rank<=k+5);
-        reg possible;
-        always @(posedge step_clk) possible<=inside_run && (first || possible);
-        assign runs[k]=possible;
-    end
-    wire straight=(|runs) && !pair_seen;
-    assign hand_type = straight && flush && runs[9] ? 9 : straight && flush ? 8 :
-        quads ? 7 : trips && two_pairs ? 6 : flush ? 5 : straight ? 4 :
-        trips ? 3 : two_pairs ? 2 : high_pair ? 1 : 0;
-        
-    generate for(genvar bank=0;bank<5;bank=bank+1) begin:card_storage
-        wire bank_clock;
-        reg [5:0] card;
-        clock_gate bank_gate(.clk(clk),.enable(new_hand || (accept_card && slot==bank)),.gated_clk(bank_clock));
-        always @(posedge bank_clock or negedge rst_n) begin
-            if (!rst_n) card <= 6'd0;
-            else card <= new_hand ? 6'd0 : candidate;
+    generate
+        for (genvar bank = 0; bank < 5; bank = bank + 1) begin : card_storage
+            wire selected = slot == bank;
+            wire bank_clock;
+            reg [5:0] card;
+            clock_gate bank_gate (
+                .clk(clk), .enable(new_hand || (accept_card && selected)),
+                .gated_clk(bank_clock)
+            );
+            always @(posedge bank_clock or negedge rst_n) begin
+                if (!rst_n) card <= 6'd0;
+                else card <= new_hand ? 6'd0 : candidate;
+            end
+            assign cards[bank * 6 +: 6] = card;
+            assign selected_card[bank] = selected ? card : 6'd0;
         end
-        assign cards[bank*6 +: 6] = card;
-    end endgenerate
+    endgenerate
 
+    // Walk slots in order and pulse done when the fifth card is ready.
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             done <= 1'b0;
@@ -108,7 +85,7 @@ module poker_dealer (
             done <= 1'b0;
             if (start_operation) begin
                 slot <= 3'd0;
-            end else if (busy && (skip || candidate_usable)) begin
+            end else if (slot_ready) begin
                 if (slot == 3'd4) done <= 1'b1;
                 else slot <= slot + 3'd1;
             end

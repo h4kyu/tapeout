@@ -61,7 +61,7 @@ module tt_um_h4kyu_video_poker #(
     .clk(clk), .rst_n(rst_n),
     .deal_draw_pulse(deal_draw_pulse), .hold_mask(hold_mask),
     .candidate(candidate), .prng_ready(prng_ready),
-    .dealer_ready(), .dealt_mask(),
+    .dealer_ready(),
     .hand_type(hand_type), .cards(cards), .held_cards(held_cards), .state(state),
     .credit_digits(credit_digits), .balance(balance),
     .result_payout(result_payout), .can_deal()

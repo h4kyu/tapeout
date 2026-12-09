@@ -22,11 +22,10 @@ from test_gameplay import (
 )
 from test_core import (
     basic_deal_draw_round,
-    displayed_payout_from_final_category,
     hold_switches_do_not_trigger_deal_or_draw,
-    evaluator_categories_and_reference,
+    scoring_and_payout_through_core,
     rejection_holds_and_accounting,
-    used_card_mask_all_codes,
+    dealer_candidate_codes,
     balance_arithmetic_boundaries,
     all_hold_masks_and_random_rounds,
     ten_card_round_rejection_and_reuse,
