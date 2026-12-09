@@ -18,8 +18,8 @@ async def credits_bet_readout(dut):
         dut.status_x.value = x
         dut.status_y.value = y
         await Timer(1, unit="ns")
-        return (int(dut.status_text_active.value), int(dut.status_character.value),
-                int(dut.status_glyph_x.value), int(dut.status_glyph_y.value))
+        return (int(dut.status_text_active.value), int(dut.status_glyph_id.value),
+                int(dut.status_glyph_col.value), int(dut.status_glyph_row.value))
 
     dut.status_state.value = 0
     dut.status_payout.value = 0

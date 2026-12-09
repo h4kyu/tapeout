@@ -8,7 +8,7 @@ module card_faces (
     input wire [29:0] cards,
     output reg card_active,
     output reg text_active,
-    output reg [5:0] character,
+    output reg [5:0] glyph_id,
     output wire [3:0] glyph_col,
     output wire [3:0] glyph_row,
     output wire red_suit
@@ -35,17 +35,17 @@ module card_faces (
     // Suit encoding is C/D/H/S = 0/1/2/3: 1 and 2 are red.
     assign red_suit = selected_card[5] ^ selected_card[4];
 
-    function [5:0] rank_character;
+    function [5:0] rank_glyph_id;
         input [3:0] card_rank;
         begin
             case (card_rank)
                 4'd2, 4'd3, 4'd4, 4'd5, 4'd6, 4'd7, 4'd8, 4'd9:
-                    rank_character = 6'd1 + {2'b00, card_rank};
-                4'd11: rank_character = 6'd20; // J
-                4'd12: rank_character = 6'd27; // Q
-                4'd13: rank_character = 6'd21; // K
-                4'd14: rank_character = 6'd11; // A
-                default: rank_character = 6'd0;
+                    rank_glyph_id = 6'd1 + {2'b00, card_rank};
+                4'd11: rank_glyph_id = 6'd20; // J
+                4'd12: rank_glyph_id = 6'd27; // Q
+                4'd13: rank_glyph_id = 6'd21; // K
+                4'd14: rank_glyph_id = 6'd11; // A
+                default: rank_glyph_id = 6'd0;
             endcase
         end
     endfunction
@@ -59,8 +59,8 @@ module card_faces (
     wire first_digit = x[6:0] < 64;
     always @* begin
         text_active = card_active && valid_card && (rank_glyph_region || suit_glyph_region);
-        character = suit_glyph_region ? 37 + selected_card[5:4] :
-                    ten ? (first_digit ? 2 : 1) : rank_character(rank);
+        glyph_id = suit_glyph_region ? 37 + selected_card[5:4] :
+                    ten ? (first_digit ? 2 : 1) : rank_glyph_id(rank);
     end
     assign glyph_col = ten && rank_glyph_region ? (first_digit ? x[5:2]-4'd4 : x[5:2]) : x[5:2]-4'd10;
     assign glyph_row = y[5:2]-4'd14;

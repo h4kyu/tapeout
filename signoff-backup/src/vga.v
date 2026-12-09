@@ -38,39 +38,39 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
 
     wire card_active;
     wire card_text_active;
-    wire [5:0] card_character;
+    wire [5:0] card_glyph_id;
     wire [3:0] card_glyph_col;
     wire [3:0] card_glyph_row;
     wire card_red;
 
     card_faces hand_cards (
         .x(x), .y(y), .cards(cards), .card_active(card_active),
-        .text_active(card_text_active), .character(card_character),
+        .text_active(card_text_active), .glyph_id(card_glyph_id),
         .glyph_col(card_glyph_col), .glyph_row(card_glyph_row), .red_suit(card_red)
     );
 
     wire hold_text_active;
-    wire [5:0] hold_character;
-    wire [3:0] hold_glyph_x;
-    wire [3:0] hold_glyph_y;
+    wire [5:0] hold_glyph_id;
+    wire [3:0] hold_glyph_col;
+    wire [3:0] hold_glyph_row;
 
     hold_labels card_holds (
         .x(x), .y(y), .held_cards(held_cards),
-        .text_active(hold_text_active), .character(hold_character),
-        .glyph_x(hold_glyph_x), .glyph_y(hold_glyph_y)
+        .text_active(hold_text_active), .glyph_id(hold_glyph_id),
+        .glyph_col(hold_glyph_col), .glyph_row(hold_glyph_row)
     );
 
     wire footer_text_active;
-    wire [5:0] footer_character;
-    wire [4:0] footer_pixel_x;
-    wire [4:0] footer_pixel_y;
+    wire [5:0] footer_glyph_id;
+    wire [3:0] footer_glyph_col;
+    wire [3:0] footer_glyph_row;
 
     vga_footer #(.EXTERNAL_DIGITS(EXTERNAL_DIGITS)) footer (
         .credit_digits(credit_digits),
         .clk(clk), .rst_n(rst_n), .x(x), .y(y), .balance(balance),
         .state(state), .payout(result_payout),
-        .text_active(footer_text_active), .character(footer_character),
-        .glyph_x(), .glyph_y(), .pixel_x(footer_pixel_x), .pixel_y(footer_pixel_y)
+        .text_active(footer_text_active), .glyph_id(footer_glyph_id),
+        .glyph_col(footer_glyph_col), .glyph_row(footer_glyph_row), .pixel_x(), .pixel_y()
     );
 
     wire hand_text_active;
@@ -85,7 +85,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     assign hand_pixel_y={1'b0,~y[4],y[3:1]};
     assign hand_yellow=state==4 || state==5;
     assign hand_text_active=live_category>=1 && live_category<=9 && (state==2 || state==4 || state==5) && y>=80 && y<104 && x>=64 && x<576 && name_px<12;
-    wire [5:0] table_character;
+    wire [5:0] hand_glyph_id;
     // The name decoder uses the original 16-slot address space. Rebase it
     // around x=320 with 32-pixel slots and a half-slot offset for odd lengths.
     wire [3:0] name_slot=x[8:5] + (odd_name && !x[4] ? 4'd9 : 4'd10);
@@ -132,7 +132,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire name_wire40=name_slot[2] ? name_wire39 : name_wire9;
     wire name_wire41=name_slot[1] ? name_wire40 : name_wire33;
     wire name_wire42=name_slot[0] ? name_wire41 : name_wire22;
-    assign table_character[0]=name_wire42;
+    assign hand_glyph_id[0]=name_wire42;
     wire name_wire43=live_category[1] ? name_wire2 : name_wire24;
     wire name_wire44=live_category[0] ? name_wire43 : name_wire37;
     wire name_wire45=live_category[0] ? name_wire37 : name_wire4;
@@ -170,7 +170,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire name_wire77=name_slot[2] ? name_wire76 : name_wire73;
     wire name_wire78=name_slot[1] ? name_wire77 : name_wire70;
     wire name_wire79=name_slot[0] ? name_wire78 : name_wire61;
-    assign table_character[1]=name_wire79;
+    assign hand_glyph_id[1]=name_wire79;
     wire name_wire80=live_category[0] ? name_wire13 : name_wire30;
     wire name_wire81=live_category[0] ? name_wire27 : name_wire4;
     wire name_wire82=name_slot[3] ? name_wire81 : name_wire80;
@@ -200,7 +200,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire name_wire106=name_slot[2] ? name_wire105 : name_wire102;
     wire name_wire107=name_slot[1] ? name_wire106 : name_wire98;
     wire name_wire108=name_slot[0] ? name_wire107 : name_wire93;
-    assign table_character[2]=name_wire108;
+    assign hand_glyph_id[2]=name_wire108;
     wire name_wire109=live_category[0] ? name_wire13 : 1'b1;
     wire name_wire110=name_slot[3] ? name_wire81 : name_wire109;
     wire name_wire111=live_category[0] ? name_wire8 : name_wire2;
@@ -225,7 +225,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire name_wire130=name_slot[2] ? name_wire129 : name_wire127;
     wire name_wire131=name_slot[1] ? name_wire130 : name_wire125;
     wire name_wire132=name_slot[0] ? name_wire131 : name_wire120;
-    assign table_character[3]=name_wire132;
+    assign hand_glyph_id[3]=name_wire132;
     wire name_wire133=live_category[0] ? name_wire18 : name_wire30;
     wire name_wire134=name_slot[3] ? name_wire117 : name_wire133;
     wire name_wire135=live_category[0] ? name_wire53 : 1'b1;
@@ -247,7 +247,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire name_wire151=name_slot[2] ? name_wire150 : name_wire149;
     wire name_wire152=name_slot[1] ? name_wire151 : name_wire146;
     wire name_wire153=name_slot[0] ? name_wire152 : name_wire142;
-    assign table_character[4]=name_wire153;
+    assign hand_glyph_id[4]=name_wire153;
     wire name_wire154=live_category[0] ? name_wire25 : 1'b0;
     wire name_wire155=name_slot[3] ? 1'b0 : name_wire154;
     wire name_wire156=name_slot[2] ? 1'b0 : name_wire155;
@@ -257,7 +257,7 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire name_wire160=name_slot[2] ? 1'b0 : name_wire159;
     wire name_wire161=name_slot[1] ? 1'b0 : name_wire160;
     wire name_wire162=name_slot[0] ? name_wire161 : name_wire157;
-    assign table_character[5]=name_wire162;
+    assign hand_glyph_id[5]=name_wire162;
     function [3:0] scale20;
         input [4:0] pixel;
         begin
@@ -278,23 +278,23 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
             endcase
         end
     endfunction
-    wire [3:0] shared20_x=hand_pixel_x[3:0];
-    wire [3:0] shared20_y=hand_pixel_y[3:0];
+    wire [3:0] hand_glyph_col=hand_pixel_x[3:0];
+    wire [3:0] hand_glyph_row=hand_pixel_y[3:0];
 
     // Credits and results share the footer text request. All these text regions
     // are spatially separate from the card and hand-name regions.
     wire footer_zone = y >= 320;
     wire card_zone = y >= 163;
     wire hold_zone = y >= 128;
-    wire [5:0] font_character = footer_zone ? footer_character :
-                               card_zone ? card_character :
-                               hold_zone ? hold_character : table_character;
-    wire [3:0] font_row = footer_zone ? footer_pixel_y[3:0] :
-                         card_zone ? card_glyph_row :
-                         hold_zone ? hold_glyph_y : shared20_y;
-    wire [3:0] font_column = footer_zone ? footer_pixel_x[3:0] :
-                            card_zone ? card_glyph_col :
-                            hold_zone ? hold_glyph_x : shared20_x;
+    wire [5:0] font_glyph_id = footer_zone ? footer_glyph_id :
+                               card_zone ? card_glyph_id :
+                               hold_zone ? hold_glyph_id : hand_glyph_id;
+    wire [3:0] font_glyph_row = footer_zone ? footer_glyph_row :
+                                card_zone ? card_glyph_row :
+                                hold_zone ? hold_glyph_row : hand_glyph_row;
+    wire [3:0] font_glyph_col = footer_zone ? footer_glyph_col :
+                                card_zone ? card_glyph_col :
+                                hold_zone ? hold_glyph_col : hand_glyph_col;
     wire font_active = (footer_text_active || hold_text_active ||
                         hand_text_active || card_text_active);
     wire font_yellow = footer_text_active || (hand_text_active && hand_yellow);
@@ -302,8 +302,8 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     // are already bounded to 0..11 by every producer.
     wire font_card = card_text_active;
     // Stage the glyph request, its background, and both sync signals together.
-    reg [5:0] c;
-    reg [3:0] row_q, col_q;
+    reg [5:0] glyph_id_q;
+    reg [3:0] glyph_row_q, glyph_col_q;
     reg active_q, yellow_q, card_q, red_q, background_q, visible_q;
     reg h1,v1,h2,v2;
     always @(posedge clk or negedge rst_n) begin
@@ -319,10 +319,13 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
         end
     end
     always @(posedge clk) begin
-        c<=font_character; row_q<=font_row; col_q<=font_column;
+        glyph_id_q<=font_glyph_id; glyph_row_q<=font_glyph_row; glyph_col_q<=font_glyph_col;
     end
     wire ink;
-    font_ink text_font(.character(c),.row(row_q),.col(4'd11-col_q),.ink(ink));
+    font_ink text_font (
+        .glyph_id(glyph_id_q), .glyph_row(glyph_row_q),
+        .glyph_col(4'd11 - glyph_col_q), .ink(ink)
+    );
     wire text_pixel=active_q && ink;
     reg [1:0] red_d,green_d,blue_d;
     always @* begin

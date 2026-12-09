@@ -11,9 +11,9 @@ async def font_character_mapping(dut):
     encoded = bytearray()
     for character in range(64):
         rows = []
-        dut.font_character.value = character
+        dut.font_glyph_id.value = character
         for row in range(16):
-            dut.font_row.value = row
+            dut.font_glyph_row.value = row
             await Timer(1, unit="ns")
             pixels = dut.font_pixels.value
             assert pixels.is_resolvable
