@@ -45,16 +45,7 @@ def generate(source):
                     for columns, lines in groups.items()]
         terms.append(f"({select('glyph_id', [glyph_id])} & ({' | '.join(patterns)}))")
 
-    modules = """// Full-row interface for font inspection. The chip requests one pixel directly.
-module font_rom(input wire [5:0] glyph_id, input wire [3:0] glyph_row,
-                output wire [11:0] pixels);
-    for (genvar bit_index=0; bit_index<12; bit_index=bit_index+1) begin : columns
-        font_ink glyph(.glyph_id(glyph_id), .glyph_row(glyph_row), .glyph_col(4'(bit_index)),
-                       .ink(pixels[bit_index]));
-    end
-endmodule
-
-module font_ink(input wire [5:0] glyph_id, input wire [3:0] glyph_row, glyph_col, output wire ink);
+    modules = """module font_ink(input wire [5:0] glyph_id, input wire [3:0] glyph_row, glyph_col, output wire ink);
 """
     return header + modules + "\n".join(declarations) + "\nassign ink = " + " |\n".join(terms) + ";\nendmodule\n"
 

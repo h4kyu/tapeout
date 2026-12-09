@@ -27,10 +27,8 @@ project:
     - "poker_evaluator.v"
     - "vga.v"
     - "font_rom.v"
-    - "payout_table.v"
     - "hold_labels.v"
     - "vga_footer.v"
-    - "payout_characters.v"
     - "hand_message.v"
     - "card_faces.v"
 
