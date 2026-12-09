@@ -123,7 +123,7 @@ class CocotbDriver:
             cards=tuple((packed >> (6 * i)) & 63 for i in range(5)),
             holds=int(self.game.held_cards.value),
             balance=balance,
-            category=int(self.game.result_category.value),
+            category=int(self.game.hand_type.value) if state == 5 else 0,
             payout=int(self.game.result_payout.value),
             can_deal=state in (0, 5) and balance >= 5,
         )

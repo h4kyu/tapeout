@@ -1,4 +1,4 @@
-"""Compare pure rendering/evaluation logic to a Git baseline with Yosys SAT.
+"""Compare combinational rendering logic to a Git baseline with Yosys SAT.
 
 Run from test/: python3 -m sim.synthesis.prove --reference 5b52905
 Footer proof covers address logic with valid BCD digits; conversion/storage is
@@ -17,7 +17,7 @@ if not shutil.which('yosys'):
 root=Path(__file__).resolve().parents[3]
 out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
 workspace=tempfile.TemporaryDirectory(prefix='vga-equivalence-')
-specs=[('card_faces',[('x',10),('y',10),('cards',30)],[('active',1),('text_active',1),('character',6),('glyph_x',4),('glyph_y',4),('red_suit',1)]),('hold_labels',[('x',10),('y',10),('held_cards',5)],[('text_active',1),('character',6),('glyph_x',4),('glyph_y',4)]),('hand_message',[('x',10),('y',10),('state',3),('hand_category',4),('result_category',4)],[('text_active',1),('yellow',1),('text_row',4),('text_column',4),('glyph_x',4),('glyph_y',4),('pixel_x',5),('pixel_y',5)]),('font_rom',[('character',6),('row',4)],[('pixels',12)]),('poker_evaluator',[('cards',30)],[('category',4),('payout',12)]),('credits_bet',[('x',10),('y',10),('state',3),('payout',12),('balance',16),('clk',1),('rst_n',1),('displayed_digits',20)],[('text_active',1),('character',6),('glyph_x',4),('glyph_y',4),('pixel_x',5),('pixel_y',5)])]
+specs=[('card_faces',[('x',10),('y',10),('cards',30)],[('active',1),('text_active',1),('character',6),('glyph_x',4),('glyph_y',4),('red_suit',1)]),('hold_labels',[('x',10),('y',10),('held_cards',5)],[('text_active',1),('character',6),('glyph_x',4),('glyph_y',4)]),('hand_message',[('x',10),('y',10),('state',3),('hand_category',4),('result_category',4)],[('text_active',1),('yellow',1),('text_row',4),('text_column',4),('glyph_x',4),('glyph_y',4),('pixel_x',5),('pixel_y',5)]),('font_rom',[('character',6),('row',4)],[('pixels',12)]),('credits_bet',[('x',10),('y',10),('state',3),('payout',12),('balance',16),('clk',1),('rst_n',1),('displayed_digits',20)],[('text_active',1),('character',6),('glyph_x',4),('glyph_y',4),('pixel_x',5),('pixel_y',5)])]
 for name,ins,outs in specs:
  old=(args.reference_dir/'src'/f'{name}.v').read_text() if args.reference_dir else subprocess.check_output(['git','show',f'{args.reference}:src/{name}.v'],cwd=root).decode()
  new=(root/f'src/{name}.v').read_text()
@@ -57,15 +57,4 @@ for name,ins,outs in specs:
  print(name,'PASS' if result.returncode==0 else 'FAIL',flush=True)
  if result.returncode:
   raise SystemExit(f'See {out/("proof-"+name+".log")}')
- if name=='poker_evaluator':
-  # The production instance omits validation only under the dealer guarantee.
-  legal=' && '.join(f'(cards[{i*6} +:4]>=2 && cards[{i*6} +:4]<=14)' for i in range(5))
-  legal+=' && '+' && '.join(f'(cards[{i*6} +:6]!=cards[{j*6} +:6])' for i in range(5) for j in range(i+1,5))
-  specialized=wrap.replace('poker_evaluator b(', 'poker_evaluator #(.DEALER_VALIDATED(1)) b(')
-  specialized=specialized.replace('assign ok=', 'assign ok= !('+legal+') || ')
-  (target/'miter.v').write_text(specialized)
-  result=subprocess.run(['yosys','-Q','-T','-p',command],cwd=target,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
-  (out/'proof-dealer-validated-evaluator.log').write_bytes(result.stdout)
-  print('dealer_validated_evaluator','PASS' if result.returncode==0 else 'FAIL',flush=True)
-  if result.returncode: raise SystemExit('Dealer-validated evaluator proof failed')
 workspace.cleanup()

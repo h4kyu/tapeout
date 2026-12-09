@@ -200,12 +200,11 @@ module tb ();
   reg core_prng_ready = 0;
   wire core_dealer_ready;
   wire [29:0] core_cards;
-  wire [51:0] core_dealt_mask;
   wire [4:0] core_held_cards;
   wire [2:0] core_state;
+  wire [19:0] core_credit_digits;
   wire [15:0] core_balance;
-  wire [3:0] core_hand_category;
-  wire [3:0] core_result_category;
+  wire [3:0] core_hand_type;
   wire [11:0] core_result_payout;
   wire core_can_deal;
 
@@ -214,18 +213,11 @@ module tb ();
       .deal_draw_pulse(core_deal_draw_pulse), .hold_mask(core_hold_mask),
       .candidate(core_candidate), .prng_ready(core_prng_ready),
       .dealer_ready(core_dealer_ready), .cards(core_cards),
-      .dealt_mask(core_dealt_mask), .held_cards(core_held_cards),
+      .held_cards(core_held_cards),
       .state(core_state), .balance(core_balance),
-      .hand_category(core_hand_category), .result_category(core_result_category), .result_payout(core_result_payout),
+      .credit_digits(core_credit_digits),
+      .hand_type(core_hand_type), .result_payout(core_result_payout),
       .can_deal(core_can_deal)
-  );
-
-  reg [29:0] eval_cards = 0;
-  wire [3:0] eval_category;
-  wire [11:0] eval_payout;
-
-  poker_evaluator evaluator_unit (
-      .cards(eval_cards), .category(eval_category), .payout(eval_payout)
   );
 
 `ifdef GL_TEST

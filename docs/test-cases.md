@@ -21,16 +21,15 @@ Each row includes a representative source line. See the
 | [`test_debounce`](../test/test_debounce.py#L45) | Short glitches, exact press and release acceptance edges, and asynchronous reset. | `assert int(button_out.value) == 0, "Press accepted too early"` |
 | [`test_player_inputs`](../test/test_inputs.py#L40) | Two-clock hold synchronization, one pulse per press, release rearming, and reset. | `assert sum(pulses) == 1, "A long press must produce exactly one pulse"` |
 | [`test_prng`](../test/test_prng.py#L28) | Full LFSR sequences against a Python model, plus reset, zero fallback, and reseeding. | `assert actual == (state & 0x3F), (` |
-| [`basic_deal_draw_round`](../test/test_core.py#L137) | Known deal and draw land two pair and leave 105 credits. | `assert int(dut.balance.value) == 105` |
-| [`displayed_payout_from_final_category`](../test/test_core.py#L170) | Every category maps to its latched payout. A new deal clears the old award. | `assert int(dut.result_payout.value) == PAYOUTS[category]` |
-| [`hold_switches_do_not_trigger_deal_or_draw`](../test/test_core.py#L196) | Hold switches update selection while only the button advances play. | `assert int(dut.held_cards.value) == holds` |
-| [`evaluator_categories_and_reference`](../test/test_core.py#L253) | Categories, straight windows, permutations, and randomized hands against the Python evaluator. | `assert int(dut.category.value) == category, ordered` |
-| [`rejection_holds_and_accounting`](../test/test_core.py#L303) | Rejects invalid and duplicate candidates. Checks used-card history and one-time awards. | `assert int(dut.dealt_mask.value) == used(initial + [0x12, 0x1D])` |
-| [`used_card_mask_all_codes`](../test/test_core.py#L357) | All 64 encoded card values and the used-card bitmap through deal and draw. | `assert int(dut.dealt_mask.value) == used(initial + replacements[:i])` |
-| [`all_hold_masks_and_random_rounds`](../test/test_core.py#L388) | Randomized directed-card rounds across all 32 masks. Checks exact slots and balances. | `assert hand(dut) == expected` |
-| [`balance_arithmetic_boundaries`](../test/test_core.py#L403) | Affordability around five credits and award arithmetic around carry and saturation boundaries. | `assert int(dut.can_deal.value) == (starting_balance >= 5)` |
-| [`ten_card_round_rejection_and_reuse`](../test/test_core.py#L453) | Ten unique cards in one round, rejection of repeats, and reuse in a new round. | `assert len(consumed) == 10` |
-| [`bankruptcy_overflow_and_reset`](../test/test_core.py#L486) | Forced bankruptcy, saturation at 65,535, and reset recovery. | `assert int(dut.balance.value) == 65535` |
+| [`basic_deal_draw_round`](../test/test_core.py#L119) | Known deal and draw land two pair. A fast deal press waits for the five-clock credit commit. | `assert int(dut.balance.value) == 105` |
+| [`hold_switches_do_not_trigger_deal_or_draw`](../test/test_core.py#L168) | Hold switches update selection while only the button advances play. | `assert int(dut.held_cards.value) == holds` |
+| [`scoring_and_payout_through_core`](../test/test_core.py#L208) | Every category, straight window, and suit in directed hands, plus randomized full redraws. Checks payout and balance through gameplay. | `assert int(dut.result_payout.value) == payout, final_hand` |
+| [`rejection_holds_and_accounting`](../test/test_core.py#L270) | Rejects invalid and duplicate candidates, preserves held cards, and credits the award once. | `await reject_candidate(dut, initial[1])` |
+| [`dealer_candidate_codes`](../test/test_core.py#L310) | All 64 encoded card values through deal and draw. Checks rejection and exact card placement. | `assert hand(dut) == expected` |
+| [`all_hold_masks_and_random_rounds`](../test/test_core.py#L351) | Randomized directed-card rounds across all 32 masks. Checks exact slots and balances. | `assert hand(dut) == expected` |
+| [`balance_arithmetic_boundaries`](../test/test_core.py#L379) | Affordability around five credits, saturation, and the committed decimal digits. | `assert int(dut.can_deal.value) == (starting_balance >= 5)` |
+| [`ten_card_round_rejection_and_reuse`](../test/test_core.py#L420) | Ten unique cards in one round, rejection of repeats, and reuse in a new round. | `await reject_candidate(dut, duplicate)` |
+| [`bankruptcy_overflow_and_reset`](../test/test_core.py#L450) | Forced bankruptcy, saturation at 65,535, and reset recovery. | `assert int(dut.balance.value) == 65535` |
 | [`font_character_mapping`](../test/test_font.py#L29) | All glyph addresses, blank rows, reference glyphs, and the font digest. | `assert len(set(glyphs.values())) == 40, "Supported glyphs must be distinct"` |
 | [`payout_sheet_text`](../test/test_payout.py#L17) | The former payout-sheet area renders solid green. | `assert capture.latest.rgb[:196*640*3] == bytes((0,170,0))*(196*640)` |
 | [`hold_label_geometry`](../test/test_hold.py#L34) | HOLD glyph coordinates and visibility for each card and all masks. | `assert int(dut.hold_text_active.value) == bool(mask & (1 << card))` |

@@ -1,6 +1,6 @@
-"""Compare the production chip against the prior payout-sheet-free experiment.
+"""Compare the production chip against the production RTL before the hand type cleanup.
 
-From test/: python3 -m sim.synthesis.production_equivalence --reference 9a6b7c0
+From test/: python3 -m sim.synthesis.production_equivalence
 """
 import argparse
 from pathlib import Path
@@ -12,7 +12,7 @@ import tempfile
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reference", default="9a6b7c0")
+    parser.add_argument("--reference", default="f3ea649")
     parser.add_argument("--reference-dir", type=Path, help="Exported reference tree")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]

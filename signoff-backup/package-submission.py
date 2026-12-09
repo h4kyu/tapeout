@@ -1,4 +1,4 @@
-"""Package the rerun's GDS and powered netlist for the Tiny Tapeout actions."""
+"""Package a LibreLane run's GDS and powered netlist for the Tiny Tapeout actions."""
 
 import json
 import os
@@ -25,7 +25,8 @@ for path in (gds, final / "lef" / f"{top}.lef", run / "resolved.json",
     copyfile(path, submission / path.name)
 copyfile(final / "pnl" / f"{top}.pnl.v", submission / f"{top}.v")
 copyfile(final / "metrics.csv", stats / "metrics.csv")
-(report,) = Path("runs/signoff-synthesis").glob("*-yosys-synthesis/reports/stat.rpt")
+synthesis_run = Path(os.environ.get("TT_SYNTHESIS_RUN", "runs/signoff-synthesis"))
+(report,) = synthesis_run.glob("*-yosys-synthesis/reports/stat.rpt")
 copyfile(report, stats / "synthesis-stats.txt")
 
 resolved = json.loads((run / "resolved.json").read_text())

@@ -3,28 +3,40 @@ name: gds
 on:
   push:
   workflow_dispatch:
+    inputs:
+      checkpoint_signoff:
+        description: Run tapeout signoff on this branch's routed checkpoint
+        type: boolean
+        default: false
 
 jobs:
   gds:
     runs-on: ubuntu-24.04
+    env:
+      CHECKPOINT_SIGNOFF: ${{ github.ref == 'refs/heads/main' || inputs.checkpoint_signoff == true }}
     steps:
       - name: checkout repo
         uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Re-run signoff from the routed 1×1 checkpoint
+      - name: Build fresh RTL or verify the tapeout checkpoint
         shell: bash
         run: |
+          if [[ "$CHECKPOINT_SIGNOFF" == true ]]; then
+            build_script=signoff-backup/run-signoff.sh
+          else
+            build_script=.github/scripts/run-development-gds.sh
+          fi
           docker run --rm \
             --env GITHUB_SERVER_URL --env GITHUB_REPOSITORY --env GITHUB_SHA --env GITHUB_RUN_ID \
             --env PDK_ROOT=/repo/runs/pdk \
             --volume "$PWD:/repo" --workdir /repo \
             --entrypoint bash \
             ghcr.io/librelane/librelane:3.1.0.dev6@sha256:e9e6d52f91711d129848428fa22017470918a4afb63c18071ae445f11388bc96 \
-            signoff-backup/run-signoff.sh
+            "$build_script"
 
-      - name: Publish signoff logs
+      - name: Publish GDS logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -68,6 +80,7 @@ jobs:
         uses: TinyTapeout/tt-gds-action/gl_test@ttgf26a
 
   viewer:
+    if: github.ref == 'refs/heads/main'
     needs: gds
     runs-on: ubuntu-24.04
     permissions:
