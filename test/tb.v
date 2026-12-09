@@ -144,9 +144,9 @@ module tb ();
   wire card_red;
 
   card_faces card_unit (
-      .x(card_x), .y(card_y), .cards(card_values), .active(card_active),
+      .x(card_x), .y(card_y), .cards(card_values), .card_active(card_active),
       .text_active(card_text_active), .character(card_character),
-      .glyph_x(card_glyph_x), .glyph_y(card_glyph_y), .red_suit(card_red)
+      .glyph_col(card_glyph_x), .glyph_row(card_glyph_y), .red_suit(card_red)
   );
 
   // Standalone debounce unit, independent of the project's button wiring.
