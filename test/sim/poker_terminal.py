@@ -1,4 +1,5 @@
 """Continuously clocked board terminal; line commands are explicit scripting."""
+
 import os
 import cocotb
 from sim.poker_sim import PokerSim
@@ -18,8 +19,10 @@ async def interactive_poker(dut):
         try:
             keyboard = open("/dev/tty", "r")
         except OSError as error:
-            raise RuntimeError("No controlling terminal. Run make play in a terminal, "
-                               "or use POKER_LINE_MODE=1 make play for scripted commands.") from error
+            raise RuntimeError(
+                "No controlling terminal. Run make play in a terminal, "
+                "or use POKER_LINE_MODE=1 make play for scripted commands."
+            ) from error
         with keyboard, open("/dev/tty", "w", buffering=1) as display:
             await run_terminal(sim, keyboard, display)
     finally:

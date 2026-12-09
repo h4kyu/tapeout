@@ -15,10 +15,16 @@ from sim.vga_viewer import ViewerState, start_server
 
 def pins(x, y, rgb=(0, 0, 0)):
     r, g, b = rgb
-    return (int(not (656 <= x < 752)) << 7 | (b & 1) << 6
-            | (g & 1) << 5 | (r & 1) << 4
-            | int(not (490 <= y < 492)) << 3 | (b >> 1) << 2
-            | (g >> 1) << 1 | r >> 1)
+    return (
+        int(not (656 <= x < 752)) << 7
+        | (b & 1) << 6
+        | (g & 1) << 5
+        | (r & 1) << 4
+        | int(not (490 <= y < 492)) << 3
+        | (b >> 1) << 2
+        | (g >> 1) << 1
+        | r >> 1
+    )
 
 
 def test_external_sync_capture_pixel_alignment_and_palette():
@@ -34,8 +40,9 @@ def test_external_sync_capture_pixel_alignment_and_palette():
     assert len(capture.latest.rgb) == 640 * 480 * 3
     for x, y in ((0, 0), (1, 0), (639, 0), (0, 1), (321, 257), (639, 479)):
         offset = (y * 640 + x) * 3
-        assert capture.latest.rgb[offset:offset + 3] == bytes(
-            value * 85 for value in (x % 4, y % 4, (x + y) % 4))
+        assert capture.latest.rgb[offset : offset + 3] == bytes(
+            value * 85 for value in (x % 4, y % 4, (x + y) % 4)
+        )
     capture.sample(0, reset=True)
     assert capture.latest is None and capture.x is None
 
@@ -81,10 +88,12 @@ def test_png_encoding():
     assert encoded[:8] == b"\x89PNG\r\n\x1a\n"
     offset, decoded = 8, b""
     while offset < len(encoded):
-        length = struct.unpack(">I", encoded[offset:offset + 4])[0]
-        kind = encoded[offset + 4:offset + 8]
-        data = encoded[offset + 8:offset + 8 + length]
-        crc = struct.unpack(">I", encoded[offset + 8 + length:offset + 12 + length])[0]
+        length = struct.unpack(">I", encoded[offset : offset + 4])[0]
+        kind = encoded[offset + 4 : offset + 8]
+        data = encoded[offset + 8 : offset + 8 + length]
+        crc = struct.unpack(">I", encoded[offset + 8 + length : offset + 12 + length])[
+            0
+        ]
         assert crc == zlib.crc32(kind + data) & 0xFFFFFFFF
         if kind == b"IDAT":
             decoded += zlib.decompress(data)
@@ -104,10 +113,14 @@ def test_viewer_transport_and_command_validation():
         state.publish({"frame": 1, "message": "ready"}, png=b"png")
         assert json.load(urllib.request.urlopen(url + "/state"))["frame"] == 1
         assert urllib.request.urlopen(url + "/frame.png").read() == b"png"
-        request = urllib.request.Request(url + "/input", data=b'{"control":"hold","index":1}', method="POST")
+        request = urllib.request.Request(
+            url + "/input", data=b'{"control":"hold","index":1}', method="POST"
+        )
         assert urllib.request.urlopen(request).status == 202
         assert state.inputs.get_nowait() == {"control": "hold", "index": 1}
-        request = urllib.request.Request(url + "/input", data=b'{"control":"shell"}', method="POST")
+        request = urllib.request.Request(
+            url + "/input", data=b'{"control":"shell"}', method="POST"
+        )
         with pytest.raises(urllib.error.HTTPError) as error:
             urllib.request.urlopen(request)
         assert error.value.code == 400
@@ -123,20 +136,21 @@ def test_raw_frames_png_download_and_occupied_port():
     server = start_server(state, 0)
     url = f"http://127.0.0.1:{server.server_port}"
     try:
-        assert urllib.request.urlopen(url + '/frame.rgba').status == 204
+        assert urllib.request.urlopen(url + "/frame.rgba").status == 204
         assert state.take_frame_request() and not state.take_frame_request()
         rgba = bytes((255, 0, 85, 255)) * (640 * 480)
         state.publish_frame(17, rgba)
-        response = urllib.request.urlopen(url + '/frame.rgba?after=16')
-        assert response.headers['X-Frame-Number'] == '17'
+        response = urllib.request.urlopen(url + "/frame.rgba?after=16")
+        assert response.headers["X-Frame-Number"] == "17"
         assert response.read() == rgba
-        assert urllib.request.urlopen(url + '/frame.rgba?after=17').status == 204
-        assert urllib.request.urlopen(url + '/frame.png').read() == png_bytes(
-            bytes((255, 0, 85)) * (640 * 480))
-        with pytest.raises(RuntimeError, match='already in use'):
+        assert urllib.request.urlopen(url + "/frame.rgba?after=17").status == 204
+        assert urllib.request.urlopen(url + "/frame.png").read() == png_bytes(
+            bytes((255, 0, 85)) * (640 * 480)
+        )
+        with pytest.raises(RuntimeError, match="already in use"):
             start_server(ViewerState(), server.server_port)
-        state.publish({'reset': 1}, clear=True)
-        assert urllib.request.urlopen(url + '/frame.rgba').status == 204
+        state.publish({"reset": 1}, clear=True)
+        assert urllib.request.urlopen(url + "/frame.rgba").status == 204
     finally:
         server.shutdown()
         server.server_close()
@@ -149,10 +163,18 @@ def test_physical_input_validation_and_no_game_state_policy():
         holds = 0
         deal_pressed = False
         reset_active = False
-        def set_switches(self, mask): self.holds = mask
-        def set_deal_level(self, pressed): self.deal_pressed = pressed
-        def set_reset_level(self, pressed): self.reset_active = pressed
-        def snapshot(self): raise AssertionError("Live input handling must not read game state")
+
+        def set_switches(self, mask):
+            self.holds = mask
+
+        def set_deal_level(self, pressed):
+            self.deal_pressed = pressed
+
+        def set_reset_level(self, pressed):
+            self.reset_active = pressed
+
+        def snapshot(self):
+            raise AssertionError("Live input handling must not read game state")
 
     sim = Pins()
     board = BoardControls(sim)
@@ -164,9 +186,15 @@ def test_physical_input_validation_and_no_game_state_policy():
     board.apply({"control": "deal", "pressed": False})
     assert not sim.deal_pressed
     assert not board.apply({"control": "quit"})
-    for event in (None, {}, {"control":"hold","index":True},
-                  {"control":"hold","index":6}, {"control":"deal","pressed":1},
-                  {"control":"reset","pressed":False,"seed":42}, {"control":"profile"}):
+    for event in (
+        None,
+        {},
+        {"control": "hold", "index": True},
+        {"control": "hold", "index": 6},
+        {"control": "deal", "pressed": 1},
+        {"control": "reset", "pressed": False, "seed": 42},
+        {"control": "profile"},
+    ):
         with pytest.raises(ValueError):
             validate_input(event)
 
@@ -187,11 +215,22 @@ def test_terminal_keeps_clocking_between_manual_level_changes():
         cycles = 0
         accepted_presses = 0
         debounce_cycles = 5
-        def set_switches(self, mask): self.holds = mask
-        def set_deal_level(self, pressed): self.deal_pressed = pressed
-        def set_reset_level(self, pressed): self.reset_active = pressed
-        def snapshot(self): return self
-        def ascii(self): return "Read-only diagnostics"
+
+        def set_switches(self, mask):
+            self.holds = mask
+
+        def set_deal_level(self, pressed):
+            self.deal_pressed = pressed
+
+        def set_reset_level(self, pressed):
+            self.reset_active = pressed
+
+        def snapshot(self):
+            return self
+
+        def ascii(self):
+            return "Read-only diagnostics"
+
         async def advance(self, cycles):
             self.cycles += cycles
             await asyncio.sleep(0)
@@ -200,9 +239,11 @@ def test_terminal_keeps_clocking_between_manual_level_changes():
         sim = Sim()
         master, slave = pty.openpty()
         previous = termios.tcgetattr(slave)
+
         async def wait_for(predicate):
             while not predicate():
                 await asyncio.sleep(0)
+
         async def controls():
             await wait_for(lambda: sim.cycles >= 8000)
             os.write(master, b" ")
@@ -216,10 +257,15 @@ def test_terminal_keeps_clocking_between_manual_level_changes():
             os.write(master, b"r ")
             await wait_for(lambda: not sim.reset_active and not sim.deal_pressed)
             os.write(master, b"q")
+
         try:
             with os.fdopen(os.dup(slave), "r") as keyboard:
-                await asyncio.wait_for(asyncio.gather(
-                    run_terminal(sim, keyboard, io.StringIO()), controls()), timeout=3)
+                await asyncio.wait_for(
+                    asyncio.gather(
+                        run_terminal(sim, keyboard, io.StringIO()), controls()
+                    ),
+                    timeout=3,
+                )
             assert sim.cycles >= 16000 and sim.holds == 1
             restored = termios.tcgetattr(slave)
             # The kernel can set PENDIN when returning to canonical mode.

@@ -9,7 +9,6 @@ from pathlib import Path
 import struct
 import zlib
 
-
 WIDTH, HEIGHT = 640, 480
 LINE_CLOCKS, FRAME_LINES = 800, 525
 FRAME_CLOCKS = LINE_CLOCKS * FRAME_LINES
@@ -21,14 +20,21 @@ def png_bytes(rgb, width=WIDTH, height=HEIGHT):
         raise ValueError("RGB buffer size does not match image dimensions")
 
     def chunk(kind, data):
-        return (struct.pack(">I", len(data)) + kind + data
-                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
 
     stride = width * 3
-    rows = b"".join(b"\0" + rgb[y * stride:(y + 1) * stride] for y in range(height))
-    return (b"\x89PNG\r\n\x1a\n"
-            + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+    rows = b"".join(b"\0" + rgb[y * stride : (y + 1) * stride] for y in range(height))
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
 
 
 @dataclass(frozen=True)
@@ -95,7 +101,9 @@ class VGACapture:
             self.x = (self.x + 1) % LINE_CLOCKS
         if rising_h:
             if self.since_h is not None and self.since_h != LINE_CLOCKS:
-                self.lose_lock(f"Invalid line period: {self.since_h}, expected 800 clocks")
+                self.lose_lock(
+                    f"Invalid line period: {self.since_h}, expected 800 clocks"
+                )
             self.since_h = 0
             self.x = 752
 
@@ -105,14 +113,21 @@ class VGACapture:
             elif vertical_edge:
                 if self.x != 0:
                     self.lose_lock("VSYNC edge is not aligned with the start of a line")
-                elif self.y is not None and (self.y + 1) % FRAME_LINES != (492 if v else 490):
-                    self.lose_lock("Invalid VSYNC width or frame period: expected 2 sync lines and 525 total lines")
+                elif self.y is not None and (self.y + 1) % FRAME_LINES != (
+                    492 if v else 490
+                ):
+                    self.lose_lock(
+                        "Invalid VSYNC width or frame period: expected 2 sync lines and 525 total lines"
+                    )
                 else:
                     self.y = 492 if v else 490
                     self.collecting = False
                     self.count = 0
-                    self.status = ("VGA sync acquired; waiting for a complete frame"
-                                   if self.latest is None else "VGA sync locked; scanning next frame")
+                    self.status = (
+                        "VGA sync acquired; waiting for a complete frame"
+                        if self.latest is None
+                        else "VGA sync locked; scanning next frame"
+                    )
             elif self.x == 0 and self.y is not None:
                 self.y = (self.y + 1) % FRAME_LINES
 
@@ -131,7 +146,7 @@ class VGACapture:
                         self.lose_lock("RGB is not black during VGA blanking")
                 elif self.collecting:
                     offset = (self.y * WIDTH + self.x) * 3
-                    self.buffer[offset:offset + 3] = bytes((r * 85, g * 85, b * 85))
+                    self.buffer[offset : offset + 3] = bytes((r * 85, g * 85, b * 85))
                     self.count += 1
                     if self.x == WIDTH - 1 and self.y == HEIGHT - 1:
                         if self.count == WIDTH * HEIGHT:

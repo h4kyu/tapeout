@@ -4,7 +4,6 @@ from collections import deque
 
 from sim.poker_sim import PokerSim, STATES, CATEGORIES
 
-
 HELP = """Commands:
   deal          Start a round (costs 5 credits)
   hold 1 3      Turn switches 1 and 3 ON; turn the others OFF
@@ -24,8 +23,12 @@ class PokerTerminal:
         self.output = output
 
     def show(self):
-        switches = " ".join(f"{i + 1}:{'ON' if self.sim.holds & (1 << i) else 'OFF'}" for i in range(5))
-        self.output(f"[cycle {self.sim.cycles}]\nSwitches: {switches}\n{self.sim.snapshot().ascii()}")
+        switches = " ".join(
+            f"{i + 1}:{'ON' if self.sim.holds & (1 << i) else 'OFF'}" for i in range(5)
+        )
+        self.output(
+            f"[cycle {self.sim.cycles}]\nSwitches: {switches}\n{self.sim.snapshot().ascii()}"
+        )
 
     async def command(self, line):
         """Return False to quit; reject invalid commands before touching inputs."""
@@ -51,9 +54,13 @@ class PokerTerminal:
             await self.sim.reset(seed, preserve_switches=True)
         elif command == "deal" and not args:
             if state.state not in (0, 5):
-                raise ValueError("Finish the current round with draw before dealing again")
+                raise ValueError(
+                    "Finish the current round with draw before dealing again"
+                )
             if not state.can_deal:
-                raise ValueError("Insufficient credits: use reset to start a new session")
+                raise ValueError(
+                    "Insufficient credits: use reset to start a new session"
+                )
             await self.sim.press_deal_draw()
             await self.sim.wait_for_state(2)
             # Let the first HOLD-state edge sample the already synchronized switches.
@@ -67,7 +74,9 @@ class PokerTerminal:
                 except ValueError:
                     raise ValueError("Use hold 1 3 or hold none") from None
                 if not positions or any(i not in range(1, 6) for i in positions):
-                    raise ValueError("Hold positions must be between 1 and 5; use hold none to clear")
+                    raise ValueError(
+                        "Hold positions must be between 1 and 5; use hold none to clear"
+                    )
             await self.sim.set_holds(*positions)
         elif command == "draw" and not args:
             if state.state != 2:
@@ -104,7 +113,9 @@ class GameScreen:
     def __init__(self, sim):
         self.sim = sim
         self.profile = 0
-        self.messages = deque(["Space to deal. Keys 1-5 toggle physical hold switches anytime."], maxlen=4)
+        self.messages = deque(
+            ["Space to deal. Keys 1-5 toggle physical hold switches anytime."], maxlen=4
+        )
 
     def render(self):
         state = self.sim.snapshot()
@@ -119,25 +130,43 @@ class GameScreen:
         for card in state.cards:
             rank = card & 15
             valid = 2 <= rank <= 14
-            labels.append({11: "J", 12: "Q", 13: "K", 14: "A"}.get(rank, str(rank)) if valid else "--")
-            suits.append(("CLUBS", "DIAMONDS", "HEARTS", "SPADES")[card >> 4] if valid else "")
+            labels.append(
+                {11: "J", 12: "Q", 13: "K", 14: "A"}.get(rank, str(rank))
+                if valid
+                else "--"
+            )
+            suits.append(
+                ("CLUBS", "DIAMONDS", "HEARTS", "SPADES")[card >> 4] if valid else ""
+            )
         lines += [
             "  " + "  ".join("+----------+" for _ in range(5)),
             "  " + "  ".join(f"| {label:<8} |" for label in labels),
             "  " + "  ".join(f"|{suit:^10}|" for suit in suits),
             "  " + "  ".join(f"| {label:>8} |" for label in labels),
             "  " + "  ".join("+----------+" for _ in range(5)),
-            "  " + "  ".join(f"{'HELD' if state.holds & (1 << i) else '':^12}" for i in range(5)),
+            "  "
+            + "  ".join(
+                f"{'HELD' if state.holds & (1 << i) else '':^12}" for i in range(5)
+            ),
             "  " + "  ".join(f"{'[' + str(i) + ']':^12}" for i in range(1, 6)),
-            "  " + "  ".join(f"{'ON' if self.sim.holds & (1 << i) else 'OFF':^12}" for i in range(5)),
+            "  "
+            + "  ".join(
+                f"{'ON' if self.sim.holds & (1 << i) else 'OFF':^12}" for i in range(5)
+            ),
             "",
         ]
         if state.state == 5:
-            lines.append(f"RESULT: {CATEGORIES[state.category]}  (+{state.payout} credits)")
+            lines.append(
+                f"RESULT: {CATEGORIES[state.category]}  (+{state.payout} credits)"
+            )
         elif state.state == 2:
             lines.append("Choose cards to keep, then press Space to draw.")
         else:
-            lines.append("Press Space to deal." if state.can_deal else "Not enough credits. Press R to reset.")
+            lines.append(
+                "Press Space to deal."
+                if state.can_deal
+                else "Not enough credits. Press R to reset."
+            )
         profile = self.PROFILES[self.profile]
         lines += [
             "-" * 70,
@@ -162,13 +191,17 @@ class GameScreen:
         elif key == "r":
             await self.sim.reset(42, preserve_switches=True)
             self.messages.clear()
-            self.messages.append("Reset: 100 credits, seed 42; switch positions preserved.")
+            self.messages.append(
+                "Reset: 100 credits, seed 42; switch positions preserved."
+            )
         elif key in "12345" and len(key) == 1:
             # Physical switches are independent of the core's frozen held_cards.
             position = int(key)
             mask = self.sim.holds ^ (1 << (position - 1))
             await self.sim.set_holds(*(i + 1 for i in range(5) if mask & (1 << i)))
-            self.messages.append(f"Switch {position}: {'ON' if mask & (1 << (position - 1)) else 'OFF'}.")
+            self.messages.append(
+                f"Switch {position}: {'ON' if mask & (1 << (position - 1)) else 'OFF'}."
+            )
         elif key == " ":
             if state.state in (0, 5) and not state.can_deal:
                 self.messages.append("Not enough credits. Press R to reset.")
@@ -177,11 +210,15 @@ class GameScreen:
             profile = self.PROFILES[self.profile]
             await self.sim.press_deal_draw(profile)
             if self.sim.accepted_presses == before:
-                self.messages.append(f"{profile.upper()}: rejected by debounce; no game action.")
+                self.messages.append(
+                    f"{profile.upper()}: rejected by debounce; no game action."
+                )
             else:
                 await self.sim.wait_for_state(5 if state.state == 2 else 2)
                 if state.state != 2:
                     await self.sim.advance()
                 count = self.sim.accepted_presses - before
-                self.messages.append(f"{profile.upper()}: {count} accepted press; {'draw' if state.state == 2 else 'deal'} complete.")
+                self.messages.append(
+                    f"{profile.upper()}: {count} accepted press; {'draw' if state.state == 2 else 'deal'} complete."
+                )
         return True

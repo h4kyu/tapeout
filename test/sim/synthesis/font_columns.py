@@ -5,6 +5,7 @@
 
 Column zero is the least significant bit of the original 12-bit row.
 """
+
 import argparse
 from collections import defaultdict
 from pathlib import Path
@@ -20,7 +21,7 @@ def generate(source):
     if len(rows) != 404:
         raise ValueError("Expected the 404 nonblank glyph rows of the reviewed font")
 
-    header = source[:source.index("// Character IDs:")]
+    header = source[: source.index("// Character IDs:")]
     declarations = []
     masks = {}
 
@@ -38,16 +39,27 @@ def generate(source):
     for glyph_id in range(1, 41):
         groups = defaultdict(list)
         for glyph_row in range(12):
-            columns = tuple(i for i in range(12) if rows.get((glyph_id, glyph_row), 0) & (1 << i))
+            columns = tuple(
+                i for i in range(12) if rows.get((glyph_id, glyph_row), 0) & (1 << i)
+            )
             if columns:
                 groups[columns].append(glyph_row)
-        patterns = [f"({select('glyph_row', lines)} & {select('glyph_col', columns)})"
-                    for columns, lines in groups.items()]
+        patterns = [
+            f"({select('glyph_row', lines)} & {select('glyph_col', columns)})"
+            for columns, lines in groups.items()
+        ]
         terms.append(f"({select('glyph_id', [glyph_id])} & ({' | '.join(patterns)}))")
 
     modules = """module font_ink(input wire [5:0] glyph_id, input wire [3:0] glyph_row, glyph_col, output wire ink);
 """
-    return header + modules + "\n".join(declarations) + "\nassign ink = " + " |\n".join(terms) + ";\nendmodule\n"
+    return (
+        header
+        + modules
+        + "\n".join(declarations)
+        + "\nassign ink = "
+        + " |\n".join(terms)
+        + ";\nendmodule\n"
+    )
 
 
 if __name__ == "__main__":
