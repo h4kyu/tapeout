@@ -1,4 +1,4 @@
-"""Hand-name placement, lookup addresses, state visibility, and color."""
+"""All hand names, centered geometry, state visibility, and white/yellow stages."""
 
 import cocotb
 from cocotb.triggers import Timer
@@ -11,46 +11,44 @@ async def hand_message_requests(dut):
         5: "FLUSH", 6: "FULL HOUSE", 7: "FOUR OF A KIND", 8: "STRAIGHT FLUSH",
         9: "ROYAL FLUSH",
     }
+    characters = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
     async def pixel(x, y):
         dut.message_x.value = x
         dut.message_y.value = y
         await Timer(1, unit="ns")
-        return (int(dut.message_active.value), int(dut.message_text_row.value),
-                int(dut.message_text_column.value),
-                int(dut.message_glyph_x.value), int(dut.message_glyph_y.value))
+        return (int(dut.message_active.value), int(dut.message_glyph_id.value),
+                int(dut.message_glyph_col.value), int(dut.message_glyph_row.value))
 
     for state in (2, 4, 5):
         dut.message_state.value = state
         for category, name in names.items():
-            # Intentionally disagree with the unused source to catch using the
-            # stale result before drawing, or ignoring the latch after drawing.
-            dut.message_live_category.value = category if state != 5 else 0
-            dut.message_result_category.value = category if state == 5 else 0
-            left = 320 - len(name) * 8
-            for column in range(len(name)):
-                assert await pixel(left + column * 16, 220) == (
-                    1, 9 - category, column, 0, 4)
+            dut.message_hand_type.value = category
+            left = 320 - len(name) * 16
+            for column, character in enumerate(name):
+                glyph_left = left + column * 32
+                assert await pixel(glyph_left, 88) == (
+                    1, characters.index(character), 0, 4)
+                assert (await pixel(glyph_left + 24, 88))[0] == 0
                 assert int(dut.message_yellow.value) == (state != 2)
-            for x, y in ((left - 1, 216), (left + len(name) * 16, 216),
-                         (left, 215), (left, 228)):
+            for x, y in ((63, 80), (576, 80), (left, 79), (left, 104)):
                 assert (await pixel(x, y))[0] == 0
 
-    # Check the native 12px glyph and the four-pixel gap.
+    # Each glyph pixel covers two columns and two rows on screen.
     dut.message_state.value = 2
-    dut.message_live_category.value = 1
-    for y in range(12):
-        for x in range(12):
-            assert await pixel(200 + x, 216 + y) == (1, 8, 0, x, y)
+    dut.message_hand_type.value = 1
+    left = 320 - len(names[1]) * 16
+    for y in range(24):
+        for x in range(24):
+            assert await pixel(left + x, 80 + y) == (
+                1, characters.index("J"), x // 2, y // 2)
 
     for state in (0, 1, 3, 6, 7):
         dut.message_state.value = state
-        dut.message_live_category.value = 9
-        dut.message_result_category.value = 9
-        assert (await pixel(272, 217))[0] == 0
+        dut.message_hand_type.value = 9
+        assert (await pixel(144, 80))[0] == 0
     for state in (2, 4, 5):
         dut.message_state.value = state
         for category in (0, 10, 11, 12, 13, 14, 15):
-            dut.message_live_category.value = category
-            dut.message_result_category.value = category
-            assert (await pixel(320, 217))[0] == 0
+            dut.message_hand_type.value = category
+            assert (await pixel(160, 80))[0] == 0
