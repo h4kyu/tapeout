@@ -100,29 +100,29 @@ module vga_footer #(parameter EXTERNAL_DIGITS=0) (
 
     wire [19:0] digits = EXTERNAL_DIGITS ? credit_digits : displayed_digits;
     // Fixed five-digit balance and nine-cell result field keep positions constant.
-    wire [4:0] cell_id=x[9:5];
-    wire result_row=y>=384 && y<408;
-    wire credits_row=y>=432 && y<456;
-    wire label_cell=cell_id>=4 && cell_id<=10;
-    wire digit_cell=cell_id>=12 && cell_id<=16;
-    wire [3:0] column=x[8:5] - (result_row ? 4'd6 : label_cell ? 4'd4 : 4'd12);
-    reg [3:0] credit_digit;
-    wire [3:0] digit_id=credit_digit+4'd1;
+    wire [4:0] horizontal_cell=x[9:5];
+    wire in_result_row=y>=384 && y<408;
+    wire in_credits_row=y>=432 && y<456;
+    wire in_credits_label=horizontal_cell>=4 && horizontal_cell<=10;
+    wire in_balance_digits=horizontal_cell>=12 && horizontal_cell<=16;
+    wire [3:0] character_column=x[8:5] - (in_result_row ? 4'd6 : in_credits_label ? 4'd4 : 4'd12);
+    reg [3:0] selected_digit;
+    wire [3:0] digit_character=selected_digit+4'd1;
     always @* begin
-        case (column)
-            0: credit_digit=digits[19:16];
-            1: credit_digit=digits[15:12];
-            2: credit_digit=digits[11:8];
-            3: credit_digit=digits[7:4];
-            4: credit_digit=digits[3:0];
-            default: credit_digit=0;
+        case (character_column)
+            0: selected_digit=digits[19:16];
+            1: selected_digit=digits[15:12];
+            2: selected_digit=digits[11:8];
+            3: selected_digit=digits[7:4];
+            4: selected_digit=digits[3:0];
+            default: selected_digit=0;
         endcase
     end
 
     function [5:0] credits_character;
-        input [2:0] column;
+        input [2:0] character_column;
         begin
-            case (column)
+            case (character_column)
                 3'd0: credits_character = 6'd13; // C
                 3'd1: credits_character = 6'd28; // R
                 3'd2: credits_character = 6'd15; // E
@@ -135,20 +135,20 @@ module vga_footer #(parameter EXTERNAL_DIGITS=0) (
         end
     endfunction
 
-    wire [2:0] region = credits_row && label_cell ? 2 : credits_row && digit_cell ? 3 :
-            result_row && cell_id>=6 && cell_id<=14 && result_ready ? 4 : 0;
+    wire [2:0] region = in_credits_row && in_credits_label ? 2 : in_credits_row && in_balance_digits ? 3 :
+            in_result_row && horizontal_cell>=6 && horizontal_cell<=14 && result_ready ? 4 : 0;
     wire [4:0] x_offset={1'b0,x[4:1]};
-    wire [4:0] y_offset={1'b0,y[4:1] ^ {credits_row,3'b0}};
+    wire [4:0] y_offset={1'b0,y[4:1] ^ {in_credits_row,3'b0}};
     always @* begin
         character=0;
         text_active=region!=0 && x[4:1]<12;
         if (text_active) begin
             case (region)
-                2'd2: character = credits_character(column[2:0]);
-                2'd3: character = {2'b00, digit_id};
+                2'd2: character = credits_character(character_column[2:0]);
+                2'd3: character = {2'b00, digit_character};
                 3'd4: begin
                     if (payout == 0) begin
-                        case (column)
+                        case (character_column)
                             0: character = 6'd17; // G
                             1: character = 6'd11; // A
                             2: character = 6'd23; // M
@@ -161,7 +161,7 @@ module vga_footer #(parameter EXTERNAL_DIGITS=0) (
                             default: character = 6'd0;
                         endcase
                     end else begin
-                        case (column)
+                        case (character_column)
                             0: character = 6'd33; // W
                             1: character = 6'd19; // I
                             2: character = 6'd24; // N
