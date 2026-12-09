@@ -21,8 +21,8 @@ async def hold_label_geometry(dut):
                         expected = (character, x - left, y - 144)
             assert int(dut.hold_text_active.value) == (expected is not None), (x, y)
             if expected:
-                assert (int(dut.hold_character.value), int(dut.hold_glyph_x.value),
-                        int(dut.hold_glyph_y.value)) == expected
+                assert (int(dut.hold_glyph_id.value), int(dut.hold_glyph_col.value),
+                        int(dut.hold_glyph_row.value)) == expected
 
     # Check each selected bit independently across all possible hold masks.
     dut.hold_y.value = 144

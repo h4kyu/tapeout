@@ -19,6 +19,14 @@ out=args.output.resolve();out.mkdir(parents=True,exist_ok=True)
 workspace=tempfile.TemporaryDirectory(prefix='vga-equivalence-')
 specs=[('card_faces',[('x',10),('y',10),('cards',30)],[('active',1),('text_active',1),('character',6),('glyph_x',4),('glyph_y',4),('red_suit',1)]),('hold_labels',[('x',10),('y',10),('held_cards',5)],[('text_active',1),('character',6),('glyph_x',4),('glyph_y',4)]),('hand_message',[('x',10),('y',10),('state',3),('hand_category',4),('result_category',4)],[('text_active',1),('yellow',1),('text_row',4),('text_column',4),('glyph_x',4),('glyph_y',4),('pixel_x',5),('pixel_y',5)]),('font_rom',[('character',6),('row',4)],[('pixels',12)]),('vga_footer',[('x',10),('y',10),('state',3),('payout',12),('balance',16),('clk',1),('rst_n',1),('displayed_digits',20)],[('text_active',1),('character',6),('glyph_x',4),('glyph_y',4),('pixel_x',5),('pixel_y',5)])]
 for name,ins,outs in specs:
+ # Keep miter signals in the reference vocabulary and translate candidate ports.
+ glyph_ports = {'character':'glyph_id','glyph_x':'glyph_col','glyph_y':'glyph_row'}
+ candidate_ports = {
+  'card_faces': dict(glyph_ports, active='card_active'),
+  'hold_labels': glyph_ports,
+  'vga_footer': glyph_ports,
+  'font_rom': {'character':'glyph_id','row':'glyph_row'},
+ }.get(name,{})
  # The historical reference names the footer credits_bet.
  reference_name='credits_bet' if name=='vga_footer' else name
  old=(args.reference_dir/'src'/f'{reference_name}.v').read_text() if args.reference_dir else subprocess.check_output(['git','show',f'{args.reference}:src/{reference_name}.v'],cwd=root).decode()
@@ -35,7 +43,8 @@ for name,ins,outs in specs:
  wrap='module miter('+','.join('input wire '+decl(k,w) for k,w in ins)+',output wire ok);\n'
  for p in ['a','b']:
   wrap+='\n'.join('wire '+decl(p+'_'+k,w)+';' for k,w in outs)+'\n'
-  wrap+=(('gold_'+name) if p=='a' else name)+' '+p+'('+','.join('.'+k+'('+k+')' for k,w in ins)+','+','.join('.'+k+'('+p+'_'+k+')' for k,w in outs)+');\n'
+  ports = {} if p=='a' else candidate_ports
+  wrap+=(('gold_'+name) if p=='a' else name)+' '+p+'('+','.join('.'+ports.get(k,k)+'('+k+')' for k,w in ins)+','+','.join('.'+ports.get(k,k)+'('+p+'_'+k+')' for k,w in outs)+');\n'
  comparisons=[]
  for k,w in outs:
   test=f'(a_{k}==b_{k})'

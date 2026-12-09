@@ -12,11 +12,11 @@ module vga_footer #(parameter EXTERNAL_DIGITS=0) (
     input  wire [9:0] y,
     input  wire [15:0] balance,
     output reg text_active,
-    output reg [5:0] character,
-    output wire [3:0] glyph_x,
+    output reg [5:0] glyph_id,
+    output wire [3:0] glyph_col,
     output wire [4:0] pixel_x,
     output wire [4:0] pixel_y,
-    output wire [3:0] glyph_y
+    output wire [3:0] glyph_row
 );
     // The core has nine fixed awards. A small constant decoder is sufficient;
     // keep this list aligned with poker_evaluator's fixed-wager pay table.
@@ -107,7 +107,7 @@ module vga_footer #(parameter EXTERNAL_DIGITS=0) (
     wire in_balance_digits=horizontal_cell>=12 && horizontal_cell<=16;
     wire [3:0] character_column=x[8:5] - (in_result_row ? 4'd6 : in_credits_label ? 4'd4 : 4'd12);
     reg [3:0] selected_digit;
-    wire [3:0] digit_character=selected_digit+4'd1;
+    wire [3:0] digit_glyph_id=selected_digit+4'd1;
     always @* begin
         case (character_column)
             0: selected_digit=digits[19:16];
@@ -119,18 +119,18 @@ module vga_footer #(parameter EXTERNAL_DIGITS=0) (
         endcase
     end
 
-    function [5:0] credits_character;
+    function [5:0] credits_glyph_id;
         input [2:0] character_column;
         begin
             case (character_column)
-                3'd0: credits_character = 6'd13; // C
-                3'd1: credits_character = 6'd28; // R
-                3'd2: credits_character = 6'd15; // E
-                3'd3: credits_character = 6'd14; // D
-                3'd4: credits_character = 6'd19; // I
-                3'd5: credits_character = 6'd30; // T
-                3'd6: credits_character = 6'd29; // S
-                default: credits_character = 6'd0;
+                3'd0: credits_glyph_id = 6'd13; // C
+                3'd1: credits_glyph_id = 6'd28; // R
+                3'd2: credits_glyph_id = 6'd15; // E
+                3'd3: credits_glyph_id = 6'd14; // D
+                3'd4: credits_glyph_id = 6'd19; // I
+                3'd5: credits_glyph_id = 6'd30; // T
+                3'd6: credits_glyph_id = 6'd29; // S
+                default: credits_glyph_id = 6'd0;
             endcase
         end
     endfunction
@@ -140,47 +140,47 @@ module vga_footer #(parameter EXTERNAL_DIGITS=0) (
     wire [4:0] x_offset={1'b0,x[4:1]};
     wire [4:0] y_offset={1'b0,y[4:1] ^ {in_credits_row,3'b0}};
     always @* begin
-        character=0;
+        glyph_id=0;
         text_active=region!=0 && x[4:1]<12;
         if (text_active) begin
             case (region)
-                2'd2: character = credits_character(character_column[2:0]);
-                2'd3: character = {2'b00, digit_character};
+                2'd2: glyph_id = credits_glyph_id(character_column[2:0]);
+                2'd3: glyph_id = {2'b00, digit_glyph_id};
                 3'd4: begin
                     if (payout == 0) begin
                         case (character_column)
-                            0: character = 6'd17; // G
-                            1: character = 6'd11; // A
-                            2: character = 6'd23; // M
-                            3: character = 6'd15; // E
-                            4: character = 6'd0;  // Space
-                            5: character = 6'd25; // O
-                            6: character = 6'd32; // V
-                            7: character = 6'd15; // E
-                            8: character = 6'd28; // R
-                            default: character = 6'd0;
+                            0: glyph_id = 6'd17; // G
+                            1: glyph_id = 6'd11; // A
+                            2: glyph_id = 6'd23; // M
+                            3: glyph_id = 6'd15; // E
+                            4: glyph_id = 6'd0;  // Space
+                            5: glyph_id = 6'd25; // O
+                            6: glyph_id = 6'd32; // V
+                            7: glyph_id = 6'd15; // E
+                            8: glyph_id = 6'd28; // R
+                            default: glyph_id = 6'd0;
                         endcase
                     end else begin
                         case (character_column)
-                            0: character = 6'd33; // W
-                            1: character = 6'd19; // I
-                            2: character = 6'd24; // N
-                            3: character = 6'd0;  // Space
-                            4: character = 6'd1 + {2'b00, payout_digits[15:12]};
-                            5: character = 6'd1 + {2'b00, payout_digits[11:8]};
-                            6: character = 6'd1 + {2'b00, payout_digits[7:4]};
-                            7: character = 6'd1 + {2'b00, payout_digits[3:0]};
-                            default: character = 6'd0;
+                            0: glyph_id = 6'd33; // W
+                            1: glyph_id = 6'd19; // I
+                            2: glyph_id = 6'd24; // N
+                            3: glyph_id = 6'd0;  // Space
+                            4: glyph_id = 6'd1 + {2'b00, payout_digits[15:12]};
+                            5: glyph_id = 6'd1 + {2'b00, payout_digits[11:8]};
+                            6: glyph_id = 6'd1 + {2'b00, payout_digits[7:4]};
+                            7: glyph_id = 6'd1 + {2'b00, payout_digits[3:0]};
+                            default: glyph_id = 6'd0;
                         endcase
                     end
                 end
-                default: character = 6'd0;
+                default: glyph_id = 6'd0;
             endcase
         end
     end
 
     assign pixel_x=x_offset;
     assign pixel_y=y_offset;
-    assign glyph_x = x_offset[3:0];
-    assign glyph_y = y_offset[3:0];
+    assign glyph_col = x_offset[3:0];
+    assign glyph_row = y_offset[3:0];
 endmodule

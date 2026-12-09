@@ -66,12 +66,12 @@ module tb ();
 `endif
 
   // Standalone combinational font lookup, also tested in gate-level runs.
-  reg [5:0] font_character = 0;
-  reg [3:0] font_row = 0;
+  reg [5:0] font_glyph_id = 0;
+  reg [3:0] font_glyph_row = 0;
   wire [11:0] font_pixels;
 
   font_rom font_unit (
-      .character(font_character), .row(font_row), .pixels(font_pixels)
+      .glyph_id(font_glyph_id), .glyph_row(font_glyph_row), .pixels(font_pixels)
   );
 
   // Standalone HOLD-label geometry, with no font ROM inside the label module.
@@ -79,14 +79,14 @@ module tb ();
   reg [9:0] hold_y;
   reg [4:0] hold_selected;
   wire hold_text_active;
-  wire [5:0] hold_character;
-  wire [3:0] hold_glyph_x;
-  wire [3:0] hold_glyph_y;
+  wire [5:0] hold_glyph_id;
+  wire [3:0] hold_glyph_col;
+  wire [3:0] hold_glyph_row;
 
   hold_labels hold_unit (
       .x(hold_x), .y(hold_y), .held_cards(hold_selected),
-      .text_active(hold_text_active), .character(hold_character),
-      .glyph_x(hold_glyph_x), .glyph_y(hold_glyph_y)
+      .text_active(hold_text_active), .glyph_id(hold_glyph_id),
+      .glyph_col(hold_glyph_col), .glyph_row(hold_glyph_row)
   );
 
   reg status_clk;
@@ -97,15 +97,15 @@ module tb ();
   reg [2:0] status_state = 0;
   reg [11:0] status_payout = 0;
   wire status_text_active;
-  wire [5:0] status_character;
-  wire [3:0] status_glyph_x;
-  wire [3:0] status_glyph_y;
+  wire [5:0] status_glyph_id;
+  wire [3:0] status_glyph_col;
+  wire [3:0] status_glyph_row;
 
   vga_footer status_unit (
       .clk(status_clk), .rst_n(status_rst_n), .x(status_x), .y(status_y),
       .balance(status_balance), .state(status_state), .payout(status_payout),
       .text_active(status_text_active),
-      .character(status_character), .glyph_x(status_glyph_x), .glyph_y(status_glyph_y)
+      .glyph_id(status_glyph_id), .glyph_col(status_glyph_col), .glyph_row(status_glyph_row)
   );
 
   reg [9:0] message_x;
@@ -138,14 +138,14 @@ module tb ();
   reg [29:0] card_values;
   wire card_active;
   wire card_text_active;
-  wire [5:0] card_character;
+  wire [5:0] card_glyph_id;
   wire [3:0] card_glyph_col;
   wire [3:0] card_glyph_row;
   wire card_red;
 
   card_faces card_unit (
       .x(card_x), .y(card_y), .cards(card_values), .card_active(card_active),
-      .text_active(card_text_active), .character(card_character),
+      .text_active(card_text_active), .glyph_id(card_glyph_id),
       .glyph_col(card_glyph_col), .glyph_row(card_glyph_row), .red_suit(card_red)
   );
 
