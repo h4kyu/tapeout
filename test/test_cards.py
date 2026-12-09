@@ -6,6 +6,7 @@ from cocotb.triggers import Timer
 
 @cocotb.test()
 async def card_faces_and_indices(dut):
+    # Sample x, y
     async def sample(x, y):
         dut.card_x.value = x
         dut.card_y.value = y
@@ -22,6 +23,7 @@ async def card_faces_and_indices(dut):
             )
         )
 
+    # Check card boundaries are correct
     dut.card_values.value = 0
     for slot in range(5):
         left = 128 * slot
@@ -35,6 +37,7 @@ async def card_faces_and_indices(dut):
         ):
             assert (await sample(left + x, y))[:2] == (int(inside), 0)
 
+    # Check all possible rank + suit combinations
     rank_glyphs = {
         **{rank: rank + 1 for rank in range(2, 10)},
         11: 20,
@@ -51,6 +54,7 @@ async def card_faces_and_indices(dut):
                 rank_cells = (
                     ((16, 2), (64, 1)) if rank == 10 else ((40, rank_glyphs[rank]),)
                 )
+                # Check that top-left and bottom-right pixels of rank are marked as correct glyph
                 for x, glyph in rank_cells:
                     assert await sample(left + x, 184) == (1, 1, glyph, 0, 0, red)
                     assert await sample(left + x + 47, 231) == (
@@ -61,7 +65,9 @@ async def card_faces_and_indices(dut):
                         11,
                         red,
                     )
+                # Check that top-left and bottom-right pixels of suit are marked as correct glyph
                 assert await sample(left + 40, 248) == (1, 1, 37 + suit, 0, 0, red)
                 assert await sample(left + 87, 295) == (1, 1, 37 + suit, 11, 11, red)
+                # Check that pixels outside of rank and suit regions are not marked as glyphs
                 for x, y in ((12, 170), (64, 183), (64, 232), (88, 248), (64, 296)):
                     assert (await sample(left + x, y))[:2] == (1, 0)
