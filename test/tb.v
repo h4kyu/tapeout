@@ -113,21 +113,17 @@ module tb ();
   reg [9:0] message_x;
   reg [9:0] message_y;
   reg [2:0] message_state;
-  reg [3:0] message_live_category;
-  reg [3:0] message_result_category;
+  reg [3:0] message_hand_type;
   wire message_active;
   wire message_yellow;
-  wire [3:0] message_text_row;
-  wire [3:0] message_text_column;
-  wire [3:0] message_glyph_x;
-  wire [3:0] message_glyph_y;
+  wire [5:0] message_glyph_id;
+  wire [3:0] message_glyph_col;
+  wire [3:0] message_glyph_row;
 
   hand_message message_unit (
-      .x(message_x), .y(message_y), .state(message_state),
-      .hand_category(message_live_category), .result_category(message_result_category),
+      .x(message_x), .y(message_y), .state(message_state), .hand_type(message_hand_type),
       .text_active(message_active), .yellow(message_yellow),
-      .text_row(message_text_row), .text_column(message_text_column),
-      .glyph_x(message_glyph_x), .glyph_y(message_glyph_y)
+      .glyph_id(message_glyph_id), .glyph_col(message_glyph_col), .glyph_row(message_glyph_row)
   );
 
   reg [9:0] card_x;
