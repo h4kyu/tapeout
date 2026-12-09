@@ -38,14 +38,14 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
     wire card_active;
     wire card_text_active;
     wire [5:0] card_character;
-    wire [3:0] card_glyph_x;
-    wire [3:0] card_glyph_y;
+    wire [3:0] card_glyph_col;
+    wire [3:0] card_glyph_row;
     wire card_red;
 
     card_faces hand_cards (
-        .x(x), .y(y), .cards(cards), .active(card_active),
+        .x(x), .y(y), .cards(cards), .card_active(card_active),
         .text_active(card_text_active), .character(card_character),
-        .glyph_x(card_glyph_x), .glyph_y(card_glyph_y), .red_suit(card_red)
+        .glyph_col(card_glyph_col), .glyph_row(card_glyph_row), .red_suit(card_red)
     );
 
     wire hold_text_active;
@@ -288,10 +288,10 @@ module vga #(parameter EXTERNAL_DIGITS=0) (
                                card_zone ? card_character :
                                hold_zone ? hold_character : table_character;
     wire [3:0] font_row = footer_zone ? footer_pixel_y[3:0] :
-                         card_zone ? card_glyph_y :
+                         card_zone ? card_glyph_row :
                          hold_zone ? hold_glyph_y : shared20_y;
     wire [3:0] font_column = footer_zone ? footer_pixel_x[3:0] :
-                            card_zone ? card_glyph_x :
+                            card_zone ? card_glyph_col :
                             hold_zone ? hold_glyph_x : shared20_x;
     wire font_active = (footer_text_active || hold_text_active ||
                         hand_text_active || card_text_active);

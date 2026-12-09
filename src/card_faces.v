@@ -6,20 +6,20 @@ module card_faces (
     input wire [9:0] x,
     input wire [9:0] y,
     input wire [29:0] cards,
-    output reg active,
+    output reg card_active,
     output reg text_active,
     output reg [5:0] character,
-    output wire [3:0] glyph_x,
-    output wire [3:0] glyph_y,
+    output wire [3:0] glyph_col,
+    output wire [3:0] glyph_row,
     output wire red_suit
 );
     reg [5:0] selected_card;
     wire [6:0] column_x;
     wire [2:0] slot;
-    wire column_active;
-    card_column column_geometry(.x(x), .local_x(column_x), .slot(slot), .active(column_active));
+    wire valid_column;
+    card_column_mapper card_column(.x(x), .local_x(column_x), .slot(slot), .valid_column(valid_column));
     always @* begin
-        active = column_active && column_x < 7'd110 && y >= 163 && y < 317;
+        card_active = valid_column && column_x < 7'd110 && y >= 163 && y < 317;
         case (slot)
             0: selected_card=cards[5:0];
             1: selected_card=cards[11:6];
@@ -32,7 +32,7 @@ module card_faces (
 
     wire [3:0] rank = selected_card[3:0];
     wire valid_card = (rank >= 4'd2 && rank <= 4'd14);
-    // Suit encoding is C/D/H/S = 0/1/2/3: only 1 and 2 are red.
+    // Suit encoding is C/D/H/S = 0/1/2/3: 1 and 2 are red.
     assign red_suit = selected_card[5] ^ selected_card[4];
 
     function [5:0] rank_character;
@@ -52,23 +52,28 @@ module card_faces (
 
     wire ten = rank == 10;
     // The 48-pixel rank and suit have a 16-pixel gap and equal top/bottom margins.
-    wire centered_glyph = x[6:0]>=40 && x[6:0]<88;
-    wire rank_area = y>=184 && y<232 && (ten ? x[6:0]>=16 && x[6:0]<112 : centered_glyph);
-    wire suit_area = y>=248 && y<296 && centered_glyph;
+    wire glyph_region = x[6:0]>=40 && x[6:0]<88;
+    wire rank_glyph_region = y>=184 && y<232 && (ten ? x[6:0]>=16 && x[6:0]<112 : glyph_region);
+    wire suit_glyph_region = y>=248 && y<296 && glyph_region;
+    // For 10 (double digit), whether we're on the first digit
     wire first_digit = x[6:0] < 64;
     always @* begin
-        text_active = active && valid_card && (rank_area || suit_area);
-        character = suit_area ? 37 + selected_card[5:4] :
+        text_active = card_active && valid_card && (rank_glyph_region || suit_glyph_region);
+        character = suit_glyph_region ? 37 + selected_card[5:4] :
                     ten ? (first_digit ? 2 : 1) : rank_character(rank);
     end
-    assign glyph_x = ten && rank_area ? (first_digit ? x[5:2]-4'd4 : x[5:2]) : x[5:2]-4'd10;
-    assign glyph_y = y[5:2]-4'd14;
+    assign glyph_col = ten && rank_glyph_region ? (first_digit ? x[5:2]-4'd4 : x[5:2]) : x[5:2]-4'd10;
+    assign glyph_row = y[5:2]-4'd14;
 endmodule
 
-// Identical instances in card and HOLD renderers share after flattening.
-module card_column(input wire [9:0] x, output wire [6:0] local_x,
-                   output reg [2:0] slot, output wire active);
-    always @* slot=x[9:7];
-    assign local_x=x[6:0]-7'd9;
-    assign active=x<640;
+// Map screen x to one of five 128-pixel slots and offset by the card's left margin.
+module card_column_mapper (
+    input  wire [9:0] x,
+    output wire [6:0] local_x,
+    output wire [2:0] slot,
+    output wire       valid_column
+);
+    assign slot = x[9:7];
+    assign local_x = x[6:0] - 7'd9;
+    assign valid_column = x < 640;
 endmodule
